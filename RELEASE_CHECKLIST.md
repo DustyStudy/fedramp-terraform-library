@@ -93,12 +93,18 @@ Status:
   22:45:15Z, the trail was deleted, and the original SCP content was restored
   and verified byte-identical. The other 7 resources were then destroyed;
   state is empty. KMS keys are pending deletion.
-- `backup`: up until the expiry check, then destroyed as the exempt admin.
+- `backup`: partly destroyed on 2026-11-29 as the exempt admin. The table, its
+  item and both roles are gone. Removing the vault lock failed with an explicit
+  deny in SCP `guardrails-security-services`. The organization now sets
+  `deny_backup_destruction`, which also covers deleting the vault and its
+  policy, and its exemption list does not include this admin role. Left: the
+  empty locked vault, its policy and its KMS key. Terraform reported the policy
+  destroyed, but a read after the apply still returned it.
 
 Teardown: `proof/release-4.1.0/README.md`. KMS keys stay pending deletion
 7-30 days after destroy.
 
 ## Next step
 
-Tear down the `backup` stack (see `proof/release-4.1.0/README.md`). The
+Finish the `backup` teardown: the vault and its key remain (see above). The
 expiry result is in `docs/LIVE-PROOF.md`.

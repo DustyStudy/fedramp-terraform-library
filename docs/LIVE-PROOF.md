@@ -307,6 +307,11 @@ Things the run showed about deploying, not about the modules:
   This run removed it by exempting the one sandbox admin role in
   `ProtectAuditLogging` for 11 seconds and restoring the SCP
   byte for byte, with the owner's approval.
+- On 2026-11-29 the teardown met the organization's own SCP: it denies
+  `backup:DeleteBackupVaultLockConfiguration` to the sandbox admin, so the
+  empty vault and its key are still there. The vault policy exempts that admin
+  but the SCP does not, so neither control's exemption is enough alone. Agree
+  who can remove a protected vault before creating one.
 - With `use_fips_endpoint = true` the provider also sends the SSO credential
   request to `portal.sso-fips.<region>`, which does not exist, so these two
   stacks set it to `false`. The modules' own Lambdas still default to FIPS.
