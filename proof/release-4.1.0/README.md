@@ -1,8 +1,9 @@
 # proof/release-4.1.0: live checks for the 4.1.0 release
 
 Fixtures, not reference code: see [`../README.md`](../README.md). Sandbox
-member account only, `us-east-1`, profile `AdministratorAccess-264524063329`
-(the `profile` variable). Local state, destroy the same day (the backup
+member account only, `us-east-1`, profile `AdministratorAccess-111122223333`
+(the `profile` variable; the account ID is a placeholder, so pass your own
+profile with `-var profile=<name>`). Local state, destroy the same day (the backup
 half: the next day, or see teardown).
 
 ## What it proves
@@ -32,7 +33,7 @@ precondition) rather than offering to change the default EBS key.
 PowerShell, from this directory. Check the target first:
 
 ```powershell
-aws sts get-caller-identity --profile AdministratorAccess-264524063329   # partition aws, account 264524063329
+aws sts get-caller-identity --profile AdministratorAccess-111122223333   # partition aws, account 111122223333
 ```
 
 ### A. Burst detector
@@ -117,14 +118,18 @@ keeps the recovery point for its one-day minimum. Either:
   ```powershell
   cd backup
   terraform destroy '-target=module.account_baseline.aws_backup_vault_lock_configuration.this'
-  aws backup delete-recovery-point --backup-vault-name ftl410-vault --recovery-point-arn <arn from backup-status> --profile AdministratorAccess-264524063329 --region us-east-1
+  aws backup delete-recovery-point --backup-vault-name ftl410-vault --recovery-point-arn <arn from backup-status> --profile AdministratorAccess-111122223333 --region us-east-1
   ```
 
 Then, with the vault empty:
 
 ```powershell
 cd backup
-terraform destroy @targets      # the same list as above
+# The apply list, plus the two fixtures it reached only as dependencies:
+# a targeted destroy does not remove dependencies of its targets.
+$targets += '-target=aws_dynamodb_table.backup_src', '-target=aws_iam_role.backup_deleter'
+terraform plan -destroy -out destroy.tfplan @targets   # must say 11 to destroy
+terraform apply destroy.tfplan
 terraform state list            # must print nothing
 ```
 

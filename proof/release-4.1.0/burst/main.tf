@@ -43,9 +43,9 @@ variable "region" {
 }
 
 variable "profile" {
-  description = "AWS CLI profile of the sandbox member account."
+  description = "AWS CLI profile of the sandbox member account. The default is a placeholder; pass the real profile with -var profile=<name>."
   type        = string
-  default     = "AdministratorAccess-264524063329"
+  default     = "AdministratorAccess-111122223333"
 }
 
 data "aws_partition" "current" {}
