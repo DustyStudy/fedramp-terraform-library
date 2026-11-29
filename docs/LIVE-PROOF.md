@@ -287,7 +287,7 @@ code that plan-time tests cannot reach.
 | The denied-call query, including `filter denied >= N` after `stats`, is accepted by Logs Insights | PASS |
 | A role with 8 denied calls (`AccessDenied`, `AccessDeniedException`, `UnauthorizedOperation`) and one `GetSecretValue` is reported | PASS: the finding named `assumed-role/ftl410-burst-actor/ftl410-probe` with 8 denied calls and the read; both the scheduled run and a manual run found it |
 | The `account-baseline` vault deny policy refuses a non-exempt role that IAM allows | PASS: `DeleteRecoveryPoint`, `UpdateRecoveryPointLifecycle` and `DeleteBackupVault` each failed with "explicit deny in a resource-based policy" |
-| AWS Backup still expires a recovery point under the deny policy and governance-mode Vault Lock | PENDING: recovery point from 2026-11-24 21:43 UTC with a 1-day lifecycle; checked after 2026-11-25 21:43 UTC |
+| AWS Backup still expires a recovery point under the deny policy and governance-mode Vault Lock | PASS: the recovery point from 2026-11-24 21:43 UTC (1-day lifecycle) was deleted by AWS Backup itself. CloudTrail has a `BackupDeleted` service event at 2026-11-25 21:57:44 UTC invoked by `backup.amazonaws.com`. On 2026-11-29 12:30 UTC the vault held 0 recovery points, was still locked with a 1-day minimum, and still carried the deny policy |
 
 Things the run showed about deploying, not about the modules:
 

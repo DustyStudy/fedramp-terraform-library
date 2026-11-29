@@ -125,7 +125,11 @@ Then, with the vault empty:
 
 ```powershell
 cd backup
-terraform destroy @targets      # the same list as above
+# The apply list, plus the two fixtures it reached only as dependencies:
+# a targeted destroy does not remove dependencies of its targets.
+$targets += '-target=aws_dynamodb_table.backup_src', '-target=aws_iam_role.backup_deleter'
+terraform plan -destroy -out destroy.tfplan @targets   # must say 11 to destroy
+terraform apply destroy.tfplan
 terraform state list            # must print nothing
 ```
 

@@ -30,7 +30,7 @@ external change), N/A.
 | 10 | Docs consistent: module inventory, control mapping, NIST matrix, module READMEs, links | PASS (pending CI) | Fixed 23→24 counts, catalog rows, CP-9/CP-10/IA-2 matrix rows, CRM, org-governance Vault Lock pointer, control-mapping IA/CP-10, `?ref=v4.1.0` pins, output descriptions. Links clean. Test-count text updated after the final run |
 | 11 | Release PR: CHANGELOG `[4.1.0]` section, README `?ref=v4.1.0`, README test summary | PASS | `release.yml`'s awk extracts the `[4.1.0]` notes; README and `docs/PROOF.md` counts from the 2026-11-24 run |
 | 12 | Full CI green on the release PR head | PASS | PR DustyStudy/fedramp-terraform-library#96 at `67d252d`: pipeline 45488772919 (terraform-docs, fmt + TFLint, module tests floor TF 1.12.0/AWS 6.0.0 and latest TF 1.17.2, lock files, pytest + ruff, SQL audit), Security Scan 45488773606 (Checkov, Gitleaks, Trivy, zizmor), CodeQL 45488772953. CI reruns on this tracker-only commit before merge |
-| 13 | Live plan/apply of changed modules in a sandbox account (CONTRIBUTING PR checklist) | PASS except expiry (PENDING) | `proof/release-4.1.0`, account 111122223333, us-east-1, 2026-11-24. Burst detector: runs with scoped `GetQueryResults` and the post-`stats` filter (status 200, no FunctionError) and published a finding for the 8-denied-call + `GetSecretValue` actor. Vault deny policy: `DeleteRecoveryPoint`, `UpdateRecoveryPointLifecycle`, `DeleteBackupVault` all denied by the resource policy for a role IAM allows. Backup expiry under the deny policy: recovery point due 2026-11-25 21:43 UTC; scheduled read-only check `ftl410-backup-expiry-check` at 2026-11-26 12:00 UTC. Details in `docs/LIVE-PROOF.md` |
+| 13 | Live plan/apply of changed modules in a sandbox account (CONTRIBUTING PR checklist) | PASS | `proof/release-4.1.0`, account 111122223333, us-east-1, 2026-11-24. Burst detector: runs with scoped `GetQueryResults` and the post-`stats` filter (status 200, no FunctionError) and published a finding for the 8-denied-call + `GetSecretValue` actor. Vault deny policy: `DeleteRecoveryPoint`, `UpdateRecoveryPointLifecycle`, `DeleteBackupVault` all denied by the resource policy for a role IAM allows. Backup expiry under the deny policy: AWS Backup deleted the recovery point on 2026-11-25 21:57:44 UTC (`BackupDeleted`); confirmed read-only on 2026-11-29, because the check scheduled for 2026-11-26 did not run. Details in `docs/LIVE-PROOF.md` |
 | 14 | Tag `v4.1.0` and `release.yml` publishes attested assets | PASS | #96 squash-merged as `d13ce7c`; tag `v4.1.0` on `d13ce7c`; release run 45491240056 succeeded; release has `fedramp-terraform-library-4.1.0.tar.gz`, `SHA256SUMS`, `sbom.spdx.json`; `gh release verify v4.1.0` verified attestations for all three |
 
 ## Decisions
@@ -100,5 +100,5 @@ Teardown: `proof/release-4.1.0/README.md`. KMS keys stay pending deletion
 
 ## Next step
 
-Finish criterion 13 (see `proof/release-4.1.0/README.md`), then tear the
-stack down and record the result in `docs/LIVE-PROOF.md`.
+Tear down the `backup` stack (see `proof/release-4.1.0/README.md`). The
+expiry result is in `docs/LIVE-PROOF.md`.
