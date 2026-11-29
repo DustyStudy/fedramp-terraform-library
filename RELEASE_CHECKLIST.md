@@ -99,7 +99,8 @@ Status:
   `deny_backup_destruction`, which also covers deleting the vault and its
   policy, and its exemption list does not include this admin role. Left: the
   empty locked vault, its policy and its KMS key. Terraform reported the policy
-  destroyed, but a read after the apply still returned it.
+  destroyed, but the policy is still there: CloudTrail shows its delete call was denied
+  by the same SCP, and the provider did not report it.
 
 Teardown: `proof/release-4.1.0/README.md`. KMS keys stay pending deletion
 7-30 days after destroy.
