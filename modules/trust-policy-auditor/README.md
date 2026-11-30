@@ -186,12 +186,14 @@ Limits:
   after a fix reopens the issue.
 - Nothing stops two runs at the same moment from both creating an issue.
   Run it from one place.
+- If two closed issues carry the same fingerprint and the label, the newer
+  one is reopened. Take the label off a duplicate when you close it.
 - Keep the first line of the issue body; without it the next run opens a
   new issue.
 
 [docs/FINDING-TO-FIX.md](../../docs/FINDING-TO-FIX.md) walks one finding
 through routing, fix, verification and evidence, and says which of those
-steps have been run.
+steps have been run live.
 
 ## Using Terraform
 

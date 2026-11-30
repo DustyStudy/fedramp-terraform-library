@@ -27,11 +27,13 @@ FedRAMP expects.
   in a live run against a private repository. Running it live found two bugs,
   both fixed here: JSON bodies were sent without a `Content-Type` and refused,
   and the label-filtered listing missed an issue created a second earlier,
-  so an immediate replay filed a duplicate. The fixed listing and reopening
-  have not run against the real API yet. `docs/FINDING-TO-FIX.md` is the
-  runbook for taking one finding (a GitHub OIDC role that any workflow file
-  on `main` can assume) to a verified fix, and marks which steps are still
-  pending.
+  so an immediate replay filed a duplicate. With both fixes, two immediate
+  replays against the real API created nothing. Reopening and commenting have
+  not run against the real API. `docs/FINDING-TO-FIX.md` is the runbook for
+  taking one finding (a GitHub OIDC deploy role that any workflow file on
+  `main` can assume) to a verified fix. It records what ran live (the audit
+  and the routing) and marks what is pending (the second approval, the apply,
+  the check in AWS and the signed evidence).
 
 ### Fixed
 - `iam-access-control`: the developer permission boundary scopes
