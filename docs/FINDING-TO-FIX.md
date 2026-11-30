@@ -138,8 +138,9 @@ route() {
 route --dry-run   # no network calls; check the repository it names
 route             # first run
 route             # replay, straight away
-gh api "repos/DustyStudy/prowler-aws/issues?labels=trust-policy-finding&state=all&per_page=100" \
-  --jq '[.[] | select(has("pull_request") | not)] | length'
+# No labels= filter: it misses an issue for some seconds after it is created.
+gh api "repos/DustyStudy/prowler-aws/issues?state=all&per_page=100" \
+  --jq '[.[] | select(has("pull_request") | not) | select(any(.labels[]; .name == "trust-policy-finding"))] | length'
 ```
 
 Expected, and what to record:
@@ -151,8 +152,13 @@ Expected, and what to record:
 - The count printed by the last command is `1`.
 
 The replay is run immediately on purpose. The router finds existing
-issues by listing the label, not by search, because search is indexed
-with a delay; an immediate replay is the live test of that choice.
+issues by listing every issue in the repository and checking the label
+itself. It does not use search or the list endpoint's `labels` filter.
+In a live run against a private repository (2026-11-30) the label filter
+returned nothing for some seconds after an issue was created, and a
+replay one second later filed a duplicate; the unfiltered list returned
+the new issue at once. The router with that fix has not been replayed
+live yet, so an immediate replay here is the live test of it.
 
 Two things this live run can't show, because there is only one owner
 repository so far. With `--default-repo` set to the same repository, the
@@ -369,11 +375,15 @@ Paste into the issue, in two clearly separate parts:
 
 - **Anything live, yet.** Steps 1 to 6 are pending. The local auditor
   snippet has only been run on a synthetic role document.
-- **The router's writes against real GitHub.** Creating the label and the
-  issue, reopening and commenting have only run against the fake in the
-  tests. Against the real API only two reads were exercised
-  (2026-11-30): listing a label that doesn't exist returns an empty list,
-  and a 404 is reported with its status and message.
+- **All of the router's writes against real GitHub.** Creating an issue
+  with the label ran against the real API in a live run against a
+  private repository (2026-11-30), not against the role in this runbook.
+  Running it live found two bugs, both fixed: JSON bodies went out
+  without a `Content-Type` and were refused, and the label-filtered
+  listing missed an issue created a second earlier, so the replay filed
+  a duplicate. The fixed listing, reopening and commenting have only run
+  against the fake in the tests. One failure path was also checked
+  against the real API: a 404 is reported with its status and message.
 - **That a second workflow is refused.** Step 5 reads the policy and
   reruns the auditor. Neither one tries to assume the role from another
   workflow file on `main`. To show it, dispatch a throwaway workflow that

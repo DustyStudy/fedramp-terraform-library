@@ -19,13 +19,19 @@ FedRAMP expects.
   findings went only to one SNS summary with no owner and no state. Each
   finding's fingerprint is kept on the first line of the issue body; an open
   issue is left alone, a closed one is reopened, and a replay of the same
-  response creates nothing. It lists issues by label instead of searching,
-  because the search index lags behind new issues. It never closes an issue
-  and makes no AWS calls, so the module stays detective only. Tested against
-  a fake GitHub; issue creation, reopening and label creation have not run
-  against the real API yet. `docs/FINDING-TO-FIX.md` is the runbook for
-  taking one finding (a GitHub OIDC role that any workflow file on `main` can
-  assume) to a verified fix, and marks which steps are still pending.
+  response creates nothing. It lists every issue in the owner repository and
+  checks the label itself, because both search and the list endpoint's
+  `labels` filter lag behind new issues. It never closes an issue and makes
+  no AWS calls, so the module stays detective only. Tested against a fake
+  GitHub. Issue creation with the label has also run against the real API,
+  in a live run against a private repository. Running it live found two bugs,
+  both fixed here: JSON bodies were sent without a `Content-Type` and refused,
+  and the label-filtered listing missed an issue created a second earlier,
+  so an immediate replay filed a duplicate. The fixed listing and reopening
+  have not run against the real API yet. `docs/FINDING-TO-FIX.md` is the
+  runbook for taking one finding (a GitHub OIDC role that any workflow file
+  on `main` can assume) to a verified fix, and marks which steps are still
+  pending.
 
 ### Fixed
 - `iam-access-control`: the developer permission boundary scopes

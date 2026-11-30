@@ -154,9 +154,16 @@ file order wins, and anything unmatched goes to `--default-repo`:
   body. An open issue with that fingerprint is left alone, a closed one is
   reopened with a comment, and only a finding with no issue gets a new
   one. Running it again on the same file creates nothing.
-- Existing issues are found by listing the `trust-policy-finding` label,
-  not through search, because the search index lags behind new issues.
-  The label is created on first use.
+- Existing issues are found by listing every issue in the owner
+  repository and keeping those that carry the `trust-policy-finding`
+  label. The list endpoint's `labels` filter and search are not used: in
+  a live run the label filter returned nothing for some seconds after an
+  issue was created, and a replay one second later filed a duplicate. The
+  unfiltered list returned the new issue at once. The cost of a run
+  therefore grows with the number of issues in the owner repository.
+- The label is created on first use. Only an issue that carries it
+  counts, because anyone who can open an issue can write a fingerprint
+  into it, and only people with triage rights can set a label.
 - It never closes an issue. Accounts the Lambda could not scan report
   nothing, so closing what is missing would close real work; they are
   printed as a warning. Close an issue from the pull request that fixes

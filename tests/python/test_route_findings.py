@@ -56,10 +56,10 @@ def github(fn, monkeypatch):
             labels = self.labels.setdefault(repo, set())
             if (method, kind) == ("GET", "issues"):
                 query = dict(parse_qsl(url.query))
-                assert query["labels"] == LABEL and query["state"] == "all"
+                # The real `labels` filter lags behind new issues, so it must not be used.
+                assert "labels" not in query and query["state"] == "all"
                 size, page = int(query["per_page"]), int(query["page"])
-                matching = [i for i in issues if {"name": LABEL} in i["labels"]]
-                return matching[(page - 1) * size : page * size]
+                return issues[(page - 1) * size : page * size]
             if (method, kind) == ("POST", "labels"):
                 if body["name"] in labels:
                     raise fn.GitHubError(422, "Validation Failed", ["already_exists"])
@@ -156,14 +156,41 @@ def test_closed_issue_is_reopened_not_duplicated(fn, github, run, capsys):
     assert f"reopened {DEFAULT_REPO}#1" in capsys.readouterr().out
 
 
-def test_an_open_issue_wins_over_a_closed_one_with_the_same_marker(fn, github, run):
-    github.add(DEFAULT_REPO, fn.marker(FINDING), state="open")
-    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")
+@pytest.mark.parametrize("states", [("open", "closed"), ("closed", "open")])
+def test_an_open_issue_wins_over_a_closed_one_with_the_same_marker(fn, github, run, capsys, states):
+    # ("open", "closed") is what a duplicate closed by hand leaves: #1 open, #2 closed.
+    for state in states:
+        github.add(DEFAULT_REPO, fn.marker(FINDING), state=state)
+
+    assert run() == 0
+
+    assert [i["state"] for i in github.real_issues(DEFAULT_REPO)] == list(reversed(states))
+    assert github.comments == []
+    assert [c for c in github.calls if c[0] != "GET"] == []
+    assert f"exists {DEFAULT_REPO}#{states.index('open') + 1}" in capsys.readouterr().out
+
+
+def test_issues_are_listed_without_the_label_filter(github, run):
+    run()
+
+    assert [path for method, path in github.calls if method == "GET"] == [f"/repos/{DEFAULT_REPO}/issues?state=all&per_page=100&page=1"]
+
+
+@pytest.mark.parametrize("labels", [[], [{"name": "bug"}]])
+def test_a_marker_on_an_issue_without_the_label_does_not_count(fn, github, run, labels):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), labels=labels)
 
     run()
 
-    assert [i["state"] for i in github.real_issues(DEFAULT_REPO)] == ["closed", "open"]
-    assert github.comments == []
+    assert len(github.real_issues(DEFAULT_REPO)) == 2
+
+
+def test_the_label_is_matched_without_case(fn, github, run):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), labels=[{"name": LABEL.title()}])
+
+    run()
+
+    assert len(github.real_issues(DEFAULT_REPO)) == 1
 
 
 def test_a_match_on_the_second_page_is_found(fn, github, run):

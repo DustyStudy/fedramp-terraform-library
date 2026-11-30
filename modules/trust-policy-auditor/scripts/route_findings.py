@@ -113,14 +113,22 @@ def _github(method, path, body=None):
 def existing_issues(repo):
     """{marker: issue} for every issue with the label in repo, open or closed.
 
-    Lists by label instead of searching: the search index lags behind new
-    issues, so a replay right after a first run would file everything twice."""
+    Lists every issue and checks the label here. In a live run the `labels`
+    filter of this endpoint returned nothing for some seconds after an issue
+    was created, so a replay one second later filed it twice; the unfiltered
+    list returned the new issue, with its label, immediately. Search is
+    indexed with a delay too."""
+    # shortcut: lists every issue in the owner repo, so cost grows with the repo's issue count; switch to a stored fingerprint->issue map if that gets slow
     found = {}
     page = 1
     while True:
-        batch = _github("GET", f"/repos/{repo}/issues?labels={LABEL}&state=all&per_page={PER_PAGE}&page={page}")
+        batch = _github("GET", f"/repos/{repo}/issues?state=all&per_page={PER_PAGE}&page={page}")
         for issue in batch:
             if "pull_request" in issue:  # the issues API lists pull requests too
+                continue
+            # Anyone who can open an issue can write a marker; only people with
+            # triage rights can set the label. GitHub matches label names without case.
+            if LABEL not in [label["name"].lower() for label in issue["labels"]]:
                 continue
             # Only the first line counts as the marker: the rest of the body
             # quotes the finding, whose text comes from the trust policy.
