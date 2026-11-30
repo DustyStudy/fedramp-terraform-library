@@ -1,3 +1,4 @@
+import io
 import json
 from urllib.parse import parse_qsl, urlsplit
 
@@ -335,3 +336,31 @@ def test_bad_default_repo_exits_2(fn, tmp_path, repo):
         fn.main([str(tmp_path / "response.json"), "--default-repo", repo])
 
     assert exit_info.value.code == 2
+
+
+# --- the real HTTP helper ----------------------------------------------------------
+
+
+def test_github_helper_sends_json_bodies_with_a_content_type(fn, monkeypatch):
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request)
+        return io.BytesIO(b'{"name": "trust-policy-finding"}')
+
+    monkeypatch.setattr(fn.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("GITHUB_TOKEN", "testing")
+    monkeypatch.setenv("GITHUB_API_URL", "https://ghe.example.com/api/v3/")
+
+    assert fn._github("POST", "/repos/acme/prowler/labels", {"name": LABEL}) == {"name": LABEL}
+    fn._github("GET", "/repos/acme/prowler/issues?page=1")
+
+    post, get = sent
+    assert post.get_method() == "POST"
+    assert post.full_url == "https://ghe.example.com/api/v3/repos/acme/prowler/labels"
+    assert post.get_header("Content-type") == "application/json"  # urllib capitalizes header names
+    assert post.get_header("Authorization") == "Bearer testing"
+    assert json.loads(post.data) == {"name": LABEL}
+    assert get.get_method() == "GET"
+    assert get.data is None
+    assert not get.has_header("Content-type")

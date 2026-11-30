@@ -92,6 +92,8 @@ def _github(method, path, body=None):
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "trust-policy-auditor-route-findings",
+            # GitHub answers 415 to a JSON body sent without it.
+            **({} if body is None else {"Content-Type": "application/json"}),
         },
     )
     try:
