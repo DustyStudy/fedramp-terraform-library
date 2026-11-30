@@ -155,6 +155,63 @@ def test_github_sub_wildcards_are_graded(fn, ctx, sub, severity):
     assert _severities(fn.check_role_trust(role, ACCOUNT, ctx)) == [severity]
 
 
+PR_WORKFLOW = "pull_request:job_workflow_ref:acme/app/.github/workflows/plan.yml@refs/pull/*/merge"
+
+
+@pytest.mark.parametrize("repo", ["repo:acme@1/app@2", "repo:acme/app"])
+def test_a_wildcard_only_in_the_pull_request_number_of_a_pinned_workflow_is_clean(fn, ctx, repo):
+    # GitHub writes job_workflow_ref, so behind this prefix the * is the number.
+    role = _role(_github({"StringEquals": AUD, "StringLike": {"token.actions.githubusercontent.com:sub": f"{repo}:{PR_WORKFLOW}"}}))
+
+    assert fn.check_role_trust(role, ACCOUNT, ctx) == []
+
+
+def test_a_wildcard_pull_request_number_keeps_the_unpinned_ids_finding(fn, ctx):
+    role = _role(_github({"StringEquals": AUD, "StringLike": {"token.actions.githubusercontent.com:sub": f"repo:acme@*/app@*:{PR_WORKFLOW}"}}))
+
+    findings = fn.check_role_trust(role, ACCOUNT, ctx)
+
+    assert _severities(findings) == ["LOW"]
+    assert "IDs aren't pinned" in findings[0]["detail"]
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        # No /merge after it: the * runs on to the end of the subject.
+        PR_WORKFLOW.removesuffix("/merge"),
+        PR_WORKFLOW + ":*",
+        # A second wildcard, in the ref, the workflow path, the repository or the context.
+        PR_WORKFLOW.replace("pull/*", "pull/*/*"),
+        PR_WORKFLOW.replace("pull/*", "*"),
+        PR_WORKFLOW.replace("plan.yml", "*.yml"),
+        PR_WORKFLOW.replace("plan.yml", "pl?n.yml"),
+        PR_WORKFLOW.replace("acme/app/.github/workflows/plan.yml", "*"),
+        PR_WORKFLOW.replace("acme/app/", "acme/*/"),
+        PR_WORKFLOW.replace("pull_request:", "pull_request*:"),
+        PR_WORKFLOW.replace("pull_request:", "*:"),
+        PR_WORKFLOW.replace(":job_workflow_ref:", ":*:"),
+        # One character is not the pull request number slot.
+        PR_WORKFLOW.replace("pull/*", "pull/?"),
+        # Another repository's pull requests, or another event's refs.
+        PR_WORKFLOW.replace("acme/app/", "acme/other/"),
+        PR_WORKFLOW.replace("pull_request:", "ref:refs/heads/main:"),
+        PR_WORKFLOW.replace("refs/pull/*/merge", "refs/heads/*/merge"),
+        # No workflow pin at all.
+        "pull_request*",
+        "ref:refs/pull/*/merge",
+    ],
+)
+@pytest.mark.parametrize("repo", ["repo:acme@1/app@2", "repo:acme/app"])
+def test_any_wider_wildcard_in_a_pull_request_sub_is_still_medium(fn, ctx, repo, context):
+    role = _role(_github({"StringEquals": AUD, "StringLike": {"token.actions.githubusercontent.com:sub": f"{repo}:{context}"}}))
+
+    findings = fn.check_role_trust(role, ACCOUNT, ctx)
+
+    assert _severities(findings) == ["MEDIUM"]
+    assert "matches any branch, environment or pull request of acme/app" in findings[0]["detail"]
+
+
 def test_a_star_under_string_equals_is_a_literal_not_a_wildcard(fn, ctx):
     role = _role(_github({"StringEquals": {**AUD, "token.actions.githubusercontent.com:sub": "repo:acme/*"}}))
 

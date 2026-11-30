@@ -13,6 +13,14 @@ FedRAMP expects.
 ## [Unreleased]
 
 ### Fixed
+- `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
+  request number of a pinned workflow
+  (`...:pull_request:job_workflow_ref:OWNER/REPO/PATH@refs/pull/*/merge`) is no
+  longer reported as MEDIUM "matches any branch, environment or pull request".
+  GitHub writes `job_workflow_ref`, so behind that literal prefix the `*` can
+  only vary the number. Any other wildcard in the subject is reported as
+  before: a `?`, a second `*`, no `/merge` after it, a wildcard in the context
+  or workflow path, or a workflow in another repository.
 - `iam-access-control`: the developer permission boundary scopes
   `logs:GetQueryResults` to `/aws/lambda/*` log groups instead of `*` (the old
   comment wrongly said it has no resource type). `logs:DescribeLogGroups` and
