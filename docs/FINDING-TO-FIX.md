@@ -854,9 +854,9 @@ numbers are withheld):
 | 21:55:58 | Rollback merged | `main` at `ebb66a4` |
 | 21:56:45 | Plan on `main`, run `46754297558` | The same single removal, `Plan: 0 to add, 1 to change, 0 to destroy` |
 | 21:57:14 | Apply on `main`, same run | `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` |
-| after 21:57:14 | Monitor tags read after the rollback | `Project`, `ManagedBy`. The same as before the change |
 | 21:57:36 | Final plan from the owner's machine | `No changes. Your infrastructure matches the configuration.` |
 | 21:58:35 | Final plan on `main`, run `46754297558` attempt 2 | `No changes.` Its apply: `0 added, 0 changed, 0 destroyed` |
+| 22:10:13 | Monitor tags read after the rollback | `Project`, `ManagedBy`. The same as before the change |
 
 Merge to applied took 84 seconds for the change and 76 for the
 rollback.
