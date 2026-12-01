@@ -33,9 +33,11 @@ FedRAMP expects.
   taking one finding (a GitHub OIDC deploy role that any workflow file on
   `main` can assume) to a verified fix. It records what ran live (the audit,
   the routing, the apply, the check in AWS and a signed evidence run) and
-  what is still not shown (an independent second approval, a ruleset that
-  enforces it, and that another workflow file is denied). A pull-request
+  what is still not shown (an independent second approval, and that
+  another workflow file is denied). A pull-request
   CI run later proved the plan role's pull-request path.
+  A ruleset on the owner repository's `main`, added after the fix merged,
+  then refused an unapproved merge.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
