@@ -47,6 +47,10 @@ FedRAMP expects.
   in a GitHub environment, with the secrets there. A pull request that
   edited `ci.yml` then got no secret, neither role, and no environment
   job.
+  A solo change-and-rollback rehearsal then added and removed one tag
+  through that workflow, with a direct read from AWS after each step and
+  a final plan of `No changes` (section 8). A first choice of resource
+  was stopped before apply because its plan held a second change.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
