@@ -43,6 +43,10 @@ FedRAMP expects.
   A pull request that edited `ci.yml` showed what the plan role gives it:
   reads such as the billing state and the account list, but no writes,
   decryption or signing.
+  The owner repository then moved its plan and apply onto `main` only,
+  in a GitHub environment, with the secrets there. A pull request that
+  edited `ci.yml` then got no secret, neither role, and no environment
+  job.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
