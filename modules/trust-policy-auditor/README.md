@@ -119,6 +119,82 @@ It lands in the dead-letter queue, and two CloudWatch alarms, on the
 Lambda's `Errors` metric and on the queue's depth, notify the same SNS
 topic. The queue alarm stays in alarm until the queue is emptied.
 
+## Routing findings to owners
+
+The SNS summary names no owner and keeps no state: the same finding
+arrives every day until someone fixes it. `scripts/route_findings.py`
+turns the Lambda's response into one GitHub issue per finding, in the
+repository that owns the resource. It runs outside the Lambda, wherever
+you have a GitHub token, and uses only the Python standard library. It
+makes no AWS calls and never edits a policy, so the module stays
+detective only.
+
+```sh
+# <name_prefix>-audit. Invoking it also sends the usual SNS summary.
+aws lambda invoke --function-name trust-policy-auditor-audit \
+  --cli-read-timeout 900 response.json
+
+export GITHUB_TOKEN=...                  # Issues read and write on every owner repository
+python modules/trust-policy-auditor/scripts/route_findings.py response.json \
+  --owners owners.json --default-repo acme/security-triage
+```
+
+`owners.json` maps resource globs to repositories. The first match in
+file order wins, and anything unmatched goes to `--default-repo`:
+
+```json
+{
+  "arn:*:iam::*:role/deploy-*": "acme/platform",
+  "arn:*:lambda:*:111122223333:function:*": "acme/payments"
+}
+```
+
+- Each finding gets a fingerprint (a hash of its check, account, resource
+  and detail), stored in a hidden comment on the first line of the issue
+  body. An open issue with that fingerprint is left alone, a closed one is
+  reopened with a comment, and only a finding with no issue gets a new
+  one. Running it again on the same file creates nothing.
+- Existing issues are found by listing every issue in the owner
+  repository and keeping those that carry the `trust-policy-finding`
+  label. The list endpoint's `labels` filter and search are not used: in
+  a live run the label filter returned nothing for some seconds after an
+  issue was created, and a replay one second later filed a duplicate. The
+  unfiltered list returned the new issue at once. The cost of a run
+  therefore grows with the number of issues in the owner repository.
+- The label is created on first use. Only an issue that carries it
+  counts, because anyone who can open an issue can write a fingerprint
+  into it, and only people with triage rights can set a label.
+- It never closes an issue. Accounts the Lambda could not scan report
+  nothing, so closing what is missing would close real work; they are
+  printed as a warning. Close an issue from the pull request that fixes
+  it (`Closes #N`).
+- `--dry-run` prints where each finding would go and makes no network
+  calls. Exit codes: 0 done, 1 a GitHub call failed (what succeeded is
+  printed first, and a rerun continues), 2 unusable input or arguments.
+  `GITHUB_API_URL` overrides the API base and must be `https`.
+
+Limits:
+
+- Issue text holds account IDs and ARNs. Route to private repositories.
+- The whole response is routed: every finding in it gets an issue. Run
+  with `--dry-run` first, or filter the file with `jq`.
+- The fingerprint includes the detail text, so an auditor release that
+  rewords a finding opens a second issue for it.
+- There is no accepted-risk state. An issue closed while the auditor
+  still reports the finding is reopened on the next run.
+- The script believes the file it is given. Replaying an old response
+  after a fix reopens the issue.
+- Nothing stops two runs at the same moment from both creating an issue.
+  Run it from one place.
+- If two closed issues carry the same fingerprint and the label, the newer
+  one is reopened. Take the label off a duplicate when you close it.
+- Keep the first line of the issue body; without it the next run opens a
+  new issue.
+
+[docs/FINDING-TO-FIX.md](../../docs/FINDING-TO-FIX.md) walks one finding
+through routing, fix, verification and evidence, and says which of those
+steps have been run live.
+
 ## Using Terraform
 
 Single account:
