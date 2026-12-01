@@ -34,8 +34,8 @@ FedRAMP expects.
   `main` can assume) to a verified fix. It records what ran live (the audit,
   the routing, the apply, the check in AWS and a signed evidence run) and
   what is still not shown (an independent second approval, a ruleset that
-  enforces it, the plan role's pull-request path, and that another workflow
-  file is denied).
+  enforces it, and that another workflow file is denied). A pull-request
+  CI run later proved the plan role's pull-request path.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
