@@ -31,9 +31,11 @@ FedRAMP expects.
   replays against the real API created nothing. Reopening and commenting have
   not run against the real API. `docs/FINDING-TO-FIX.md` is the runbook for
   taking one finding (a GitHub OIDC deploy role that any workflow file on
-  `main` can assume) to a verified fix. It records what ran live (the audit
-  and the routing) and marks what is pending (the second approval, the apply,
-  the check in AWS and the signed evidence).
+  `main` can assume) to a verified fix. It records what ran live (the audit,
+  the routing, the apply, the check in AWS and a signed evidence run) and
+  what is still not shown (an independent second approval, a ruleset that
+  enforces it, the plan role's pull-request path, and that another workflow
+  file is denied).
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
