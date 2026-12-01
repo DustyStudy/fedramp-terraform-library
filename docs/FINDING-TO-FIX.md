@@ -67,7 +67,7 @@ anything else.
 | 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment **done in CI** only (`tests/python/test_route_findings.py`) |
 | 3 | Narrow fix, approved by a second person | Fix pull request **approved and merged** (2026-12-01); the approver is an owner-controlled second account, **not independent**. Work item **closed** through it. Ruleset on `main` **added after the merge** (2026-12-01); on test pull requests it **refused** an unapproved merge, **allowed** the merge once the second account approved, and **refused** it again after that approval was dismissed. A new push **dismissed** a fresh approval and blocked the merge (stale-approval check). Independent second operator **pending** |
 | 4 | Apply, and the rollback | Apply **done live**: subject template set (2026-12-01 00:28Z), `0 to add, 2 to change, 0 to destroy`, and a CI run on `main` succeeded afterwards. A pull-request run (2026-12-01) got plan-role credentials too |
-| 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. Another workflow file on `main` was **denied** both roles (2026-12-01) |
+| 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. Another workflow file on `main` was **denied** both roles (2026-12-01). Pull requests then lost AWS and secrets: an edited workflow on a pull request got **no secret, neither role, and no `billing` job** (2026-12-01) |
 | 6 | Signed evidence | **Done live, with limits**: [grc-evidence-automation #64](https://github.com/DustyStudy/grc-evidence-automation/pull/64) is merged, and a one-off CLI run to a local directory was signed and verified. Fixed state only; no snapshot from before the fix |
 | 7 | What this does not prove | Written below |
 
@@ -577,6 +577,58 @@ including the tfvars secret that holds the alert emails. Only
 accounts with write access can open a pull request from a branch of the
 repository; pull requests from forks get no secrets and no plan.
 
+**Closing that path (2026-12-01).** The owner repository then took AWS
+and secrets away from pull requests altogether:
+
+- The plan and apply jobs run only on a push to `main`, and both name a
+  GitHub environment, `billing`, whose deployment branch policy allows
+  only `main`. Pull requests still run format, validate, lint and
+  Trivy, with no AWS credentials.
+- Both roles trust one `sub` under `StringEquals`. The plan role's
+  pull-request statement is gone:
+  `repo:OWNER@ID/REPO@ID:environment:billing:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main`.
+  A job in an environment gets `environment:<name>` as its context, in
+  place of the ref.
+- The role ARNs and the tfvars moved from repository secrets to
+  environment secrets. The repository has no Actions secrets left.
+
+The owner applied the trust change from their machine (`0 to add,
+2 to change, 0 to destroy`), and the pull request that made it was
+approved by the owner's second account (a solo test of the approval
+rule, not an independent review) and merged straight after. Afterwards:
+
+- CI on `main` assumed both roles in `billing`. The plan said `No
+  changes` and the apply `0 added, 0 changed, 0 destroyed`. It ran again
+  after the tfvars moved, with the same result.
+- `trust-check.yml` on `main`, now also in `billing`, was refused by both
+  roles. Its `sub` differs from CI's only in the workflow file.
+- A throwaway pull request edited `ci.yml` to add two jobs (closed
+  unmerged):
+
+```text
+Probe (PR, no environment)
+AWS_PLAN_ROLE_ARN: 0 chars
+AWS_DEPLOY_ROLE_ARN: 0 chars
+BILLING_TFVARS: 0 chars
+sub: repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/N/merge
+plan: An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: Not authorized to perform sts:AssumeRoleWithWebIdentity
+deploy: (the same error)
+
+Probe (PR, billing environment)
+Branch "refs/pull/N/merge" is not allowed to deploy to billing due to environment protection rules.
+```
+
+So a pull request that edits the workflow gets no secret, neither role,
+and no job in the environment that holds them. The billing state, the
+account list and the other reads listed above are now reachable only
+from `main`, which needs an approved pull request (step 3).
+
+The tfvars had no other copy, and GitHub cannot return a secret's
+value. It was rebuilt from the live stack and accepted only once a
+plan with it reported `No changes`. That proves the same result today,
+not the same file: an account override equal to the default would not
+show.
+
 **What a replay of the old file does.** The router believes the file it
 is given; it never looks at AWS. Replaying `findings-before.json` after
 the fix reopens issue `N` and comments that the finding was reported
@@ -706,14 +758,12 @@ The limits of this evidence:
   to `main` can still change what that file does. The ruleset in step 3
   now covers that, but only as long as it stays active, and the owner
   can edit or disable it (below).
-  The plan role's pin is weaker: on a pull request the workflow file is
-  the pull request's own version, so a pull request from a branch of the
-  repository that edits `ci.yml` runs its edited file with the plan
-  role. The pin stops other workflow files, not changes to this one.
-  Step 5 shows what that gives such a pull request: no writes and no
-  decryption, but the billing state, the organization's account list
-  and other reads. Those calls were tried live; other actions were
-  simulated or read from the policy, not tried.
+  The plan role used to be weaker: a pull request ran its own edited
+  `ci.yml` with the plan role, and step 5 shows the reads that gave it.
+  Pull requests now get no role and no secrets (step 5, "Closing that
+  path"). The probe ran one edited file. Two limits remain. A repository
+  admin can bypass the environment's branch rule. And Dependabot,
+  Codespaces and organization secrets were not checked.
 - **An independent review.** The account that approved the fix,
   `SysTekGuy`, is controlled by the repository owner (step 3). Its
   approval shows an account other than the author approved, not that a
@@ -762,5 +812,5 @@ the pending rows when the steps are run, with account IDs replaced by
 | Step 2: label removed from the closed duplicate; issue count | Open item |
 | Step 3: fix; ruleset ID; result of each of the four checks | Fix pull request approved by `SysTekGuy` (owner-controlled, not independent) and merged 2026-12-01; the work item was closed through it. Ruleset `main-needs-a-second-approval` created after the merge (2026-12-01 03:38Z; active, no bypass). Check 1, on a throwaway pull request closed unmerged: refused, `405` `Repository rule violations found` / `New changes require approval from someone other than the last pusher.` Check 2, on a second test pull request: `APPROVED` by `SysTekGuy` (owner-controlled), merge state `clean`. Check 3: review `DISMISSED` by the author, merge state `blocked`, merge refused with the same `405` message. Check 4: `APPROVED` by `SysTekGuy` at one head (merge state `clean`); after one more pushed commit that review shows `DISMISSED` with no dismissal message and the merge state is `blocked`. Independent second operator: pending |
 | Step 4: plan summary line; CI run on a pull request and on `main` | Subject template set to `repo`, `context`, `job_workflow_ref` at 2026-12-01 00:28Z. Apply, run by the owner from their machine: `0 to add, 2 to change, 0 to destroy`. CI run on `main` after the apply: succeeded. CI run on a pull request (2026-12-01): plan job assumed the plan role and planned `No changes` |
-| Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main`, `aud` `sts.amazonaws.com`. Plan role: the same `main` value under `StringEquals`, plus `StringLike` `repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/*/merge`. SHA-256 of `role-after.json`: not recorded. Re-audit at the commit that includes #105: both roles clean; 4 accounts, 10 roles, 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (other repositories' roles), 6 clean. Work item: closed through the fix pull request. A different workflow file on `main` (`trust-check.yml`), run 2026-12-01: both roles `AccessDenied` on `AssumeRoleWithWebIdentity` |
+| Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main`, `aud` `sts.amazonaws.com`. Plan role: the same `main` value under `StringEquals`, plus `StringLike` `repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/*/merge`. SHA-256 of `role-after.json`: not recorded. Re-audit at the commit that includes #105: both roles clean; 4 accounts, 10 roles, 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (other repositories' roles), 6 clean. Work item: closed through the fix pull request. A different workflow file on `main` (`trust-check.yml`), run 2026-12-01: both roles `AccessDenied` on `AssumeRoleWithWebIdentity`. Later on 2026-12-01: both roles moved to the single `sub` `repo:OWNER@ID/REPO@ID:environment:billing:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main` (apply `0 to add, 2 to change, 0 to destroy`), and the secrets moved to the `billing` environment. CI on `main`: `No changes`, apply 0/0/0. `trust-check.yml` in `billing`: both denied. Edited `ci.yml` on a pull request: 0 characters of each secret, both roles `AccessDenied`, `billing` job rejected by the branch policy |
 | Step 6: `run_id`, manifest `sha256`, signing key, `verify` output, `sub` in `oidc_trusts` | #64 merged. One-off CLI run of `aws.iam_privileged_access` against the management account, to a local directory, signed by an `ECC_NIST_P256` KMS key. `grc-evidence verify <dir> --key-id <signing key ARN>`: `OK: 1 run(s) verified`, exit 0. Deploy role's `oidc_trusts` holds the pinned `ci.yml` `sub`; both roles compliant. First run's record: `FAIL`, from two other roles that trust the security account without `sts:ExternalId`. Second run: passes only with `parameters.first_party_account_ids` declared (#66), not checked against AWS Organizations. Each run a chain of one. Wrong-key check: a key ID that does not exist only. No run from before the fix. `run_id`, manifest `sha256` and key ARN: not recorded here |
