@@ -3,10 +3,11 @@
 This is the runbook for taking one real `trust-policy-auditor` finding
 from detection to a work item, a reviewed fix, a check in AWS and signed
 evidence. It names every command, and says for each step whether it has
-been run. Detection and routing have run live. The fix is written; its
-reviewer is a second account of the owner's, not a second person.
-Applying it, the check in AWS and the signed evidence have not run. The
-[record](#record) at the end holds what was observed.
+been run. Detection, routing, the apply, the check in AWS and a signed
+evidence run have all run live. The fix was approved by a second account
+of the owner's, not a second person, and nothing enforced that approval.
+[Section 7](#7-what-this-does-not-prove) lists what is still unproven.
+The [record](#record) at the end holds what was observed.
 
 The role belongs to a private repository, so this document uses
 placeholders: `OWNER/REPO` for the owner repository, `<deploy-role>` and
@@ -64,10 +65,10 @@ anything else.
 |---|---|---|
 | 1 | Audit the live trust and pick the finding | **Done live** (2026-11-30, read-only AWS): 10 roles, 6 LOW, 1 MEDIUM over-report, 3 clean |
 | 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment **done in CI** only (`tests/python/test_route_findings.py`) |
-| 3 | Narrow fix, approved by a second person | Fix pull request **open** in the owner repository, with a plan-only Terraform test. Reviewer **requested** (owner-controlled second account, not independent). Ruleset **not yet in place**; refusal checks **pending**. Independent second operator **pending** |
-| 4 | Apply, and the rollback | **Pending, live** |
-| 5 | Verify in AWS | **Pending, live** |
-| 6 | Signed evidence | **Pending**: needs [grc-evidence-automation #64](https://github.com/DustyStudy/grc-evidence-automation/pull/64), which is not merged, and has not run live |
+| 3 | Narrow fix, approved by a second person | Fix pull request **approved and merged** (2026-12-01); the approver is an owner-controlled second account, **not independent**. Work item **closed** through it. Ruleset on `main` **still not in place**; refusal checks **never run**. Independent second operator **pending** |
+| 4 | Apply, and the rollback | Apply **done live**: subject template set (2026-12-01 00:28Z), `0 to add, 2 to change, 0 to destroy`, and a CI run on `main` succeeded afterwards. The plan role's pull-request path is **not tested** |
+| 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. That another workflow file is denied is **not tested** |
+| 6 | Signed evidence | **Done live, with limits**: [grc-evidence-automation #64](https://github.com/DustyStudy/grc-evidence-automation/pull/64) is merged, and a one-off CLI run to a local directory was signed and verified. Fixed state only; no snapshot from before the fix |
 | 7 | What this does not prove | Written below |
 
 ## Before you start
@@ -233,7 +234,7 @@ or the fallback was used;
 that. And the "owner" is a repository, not a person: who picks the issue
 up is that repository's business.
 
-## 3. The narrow fix and a second approval (fix open; reviewer not independent; ruleset pending)
+## 3. The narrow fix and a second approval (fix merged; approver not independent; no ruleset)
 
 The fix is a pull request in the owner repository. It is private, so it
 is not linked here. It changes the trust of the two roles and nothing
@@ -248,33 +249,34 @@ The plan role needs the one `*` because every pull request has its own
 merge ref. Nobody can push to a repository's `refs/pull/` namespace, so
 the wildcard can only vary the pull request number.
 
-The pull request comes with a plan-only Terraform test. Nothing has been
-applied. Checked against the auditor without an apply: with the new
-trust the deploy role goes from LOW to no finding. The plan role shows
-the MEDIUM over-report from the table at the top until
-[#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105)
-is merged; with #105 it has no finding either.
+The pull request comes with a plan-only Terraform test. Before the
+apply, the new trust was checked against the auditor: the deploy role
+goes from LOW to no finding. The older auditor rated the plan role
+MEDIUM for its wildcard pull request number, the over-report from the
+table at the top.
+[#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105),
+since merged, fixed that; with it the plan role has no finding either.
 
 Check that the pull request body says `Closes #N` with the number of the
 issue from step 2, so the merge closes the work item.
 
-**Who approves, as of 2026-12-01.** The owner has no second person
-available. The approval is being exercised with `SysTekGuy`, a second
-GitHub account controlled by the repository owner. It was added to the
-owner repository as a collaborator and requested as reviewer on the fix
-pull request on 2026-12-01. That exercises the mechanics: an approval
-from an account that is not the author, a dismissed approval, a stale
-approval, a new push after an approval. It is not an independent review
-and does not show separation of duties. Below, "second maintainer" means
-this account until a second person takes over. The handoff to a second,
-independent operator (approve, receive the alert, roll back through the
-pipeline) is pending.
+**Who approved, on 2026-12-01.** The owner has no second person
+available. The approval was exercised with `SysTekGuy`, a second GitHub
+account controlled by the repository owner. It was added to the owner
+repository as a collaborator and requested as reviewer on the fix pull
+request on 2026-12-01. It approved the fix pull request, which was
+merged on 2026-12-01, and the work item from step 2 was closed through
+it. That is one approval from an account that is not the author. It is
+not an independent review and does not show separation of duties. Below,
+"second maintainer" means this account until a second person takes over.
+The handoff to a second, independent operator (approve, receive the
+alert, roll back through the pipeline) is pending.
 
 **What is enforced, as of 2026-12-01.** Nothing: the owner repository
-has no ruleset and no branch protection on `main`, so the fix could be
-merged without an approval. The step still needs a ruleset that requires
-one approving review, dismisses stale approvals on a push and requires
-approval of the most recent push.
+still has no ruleset on `main`, so nothing required the approval the fix
+was merged with. The refusal checks below were never run. The step still
+needs a ruleset that requires one approving review, dismisses stale
+approvals on a push and requires approval of the most recent push.
 
 The approval has to be enforced by GitHub, not by habit. See what the
 owner repository enforces today:
@@ -332,7 +334,7 @@ that merge is the result to record: the control does not hold.
 Then have the second maintainer approve the fix pull request itself and
 merge it. The issue from step 2 closes on merge.
 
-## 4. Apply, and the rollback (pending, live)
+## 4. Apply, and the rollback (apply done live; plan role's pull-request path not tested)
 
 Two things have to change together or CI breaks: the repository's OIDC
 subject template, so GitHub puts `job_workflow_ref` in the token's
@@ -386,14 +388,30 @@ gh run list --repo "$REPO" --workflow ci.yml --branch main --limit 1
 
 Expected: both runs succeed.
 
+**What happened.**
+
+1. The repository's subject template was set to `repo`, `context`,
+   `job_workflow_ref` at 2026-12-01 00:28Z.
+2. The owner ran the Terraform apply of the owner repository's
+   bootstrap stack from their own machine. It was
+   `0 to add, 2 to change, 0 to destroy`.
+3. A CI run on `main` after the apply succeeded, so the deploy role
+   still gets credentials, now with `job_workflow_ref` in the `sub`.
+4. The plan role's pull-request path is not yet tested.
+
 **This is also the first test of an assumption.** The fix assumes GitHub
 fills `job_workflow_ref` in the `sub` for a job that is defined directly
 in a workflow file, in the form shown in step 3, and not only for a job
-that calls a reusable workflow. That has not been verified. If it does
-not hold, the new `sub` matches no token, both runs fail with `Not
-authorized to perform sts:AssumeRoleWithWebIdentity`, and nothing is
-more open than before. The same error means the template and the trust
-don't agree for any other reason. Either way, roll back.
+that calls a reusable workflow. If it does not hold, the new `sub`
+matches no token, both runs fail with `Not authorized to perform
+sts:AssumeRoleWithWebIdentity`, and nothing is more open than before.
+The same error means the template and the trust don't agree for any
+other reason. Either way, roll back.
+
+The successful run on `main` shows `job_workflow_ref` is filled for a
+job defined directly in the workflow file. It shows that for the
+deploy role's `sub` on `main` only; the pull request form the plan role
+expects is the part not yet tested.
 
 **Rollback.** Check out the commit before the fix, `terraform plan` (the
 same two changes, in reverse), `terraform apply` the saved plan, then
@@ -408,7 +426,7 @@ revert the fix on `main` through a normal pull request so the code
 matches what is deployed. Reopen the issue with a note on what happened;
 the next routed auditor run would reopen it anyway.
 
-## 5. Verify in AWS (pending, live)
+## 5. Verify in AWS (done live, read-only; another workflow file not tried)
 
 Print the partition, account and region, then read the deploy role
 again:
@@ -420,7 +438,7 @@ sha256sum "$WORK/role-after.json"
 ```
 
 Expected: one value, the deploy `sub` from step 3. Read the plan role
-the same way; its value is under `StringLike`.
+the same way; its pull request value is under `StringLike`.
 
 Run the auditor again exactly as in step 1, writing
 `$WORK/findings-after.json`. Expected: no finding for the deploy role.
@@ -432,6 +450,30 @@ closed:
 ```sh
 gh api "repos/$REPO/issues/<N>" --jq '{state, state_reason, closed_at}'
 ```
+
+**What the read showed.** Read-only `aws iam get-role`, after the apply:
+
+| Role | Operator | `sub` |
+|---|---|---|
+| Deploy | `StringEquals` | `repo:OWNER@ID/REPO@ID:ref:refs/heads/main:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main` |
+| Plan | `StringEquals` | The same `main` value as the deploy role |
+| Plan | `StringLike` | `repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/*/merge` |
+
+The deploy role trusts only that one `sub`, and its `aud` is
+`sts.amazonaws.com`.
+
+**What the re-audit showed.** A read-only re-audit with the current
+auditor, at the commit that includes #105, rates both roles clean.
+Across the four accounts audited:
+
+| Result | Roles | What it means |
+|---|---|---|
+| LOW `oidc-trust` | 4 | In other repositories' roles, not this one |
+| No finding | 6 | Clean |
+
+Ten roles trust GitHub's OIDC provider, as before. Nothing was CRITICAL,
+HIGH or MEDIUM. The older auditor rated the plan role MEDIUM for the
+wildcard pull request number; #105 fixed that over-report.
 
 **What a replay of the old file does.** The router believes the file it
 is given; it never looks at AWS. Replaying `findings-before.json` after
@@ -445,19 +487,20 @@ expect `reopened OWNER/REPO#N`, and close the issue again by hand with a
 comment that the reopen came from a stale file. CI covers it either way
 (`test_closed_issue_is_reopened_not_duplicated`).
 
-## 6. Signed evidence (pending; needs grc-evidence-automation #64)
+## 6. Signed evidence (done live, with limits)
 
 [grc-evidence-automation](https://github.com/DustyStudy/grc-evidence-automation)
 signs each run's manifest with a KMS key and chains it to the run
-before. Its `aws.iam_privileged_access` record stores no role's `sub`
-today: it judges only AWS principals in a trust policy and lists a role
-only when it is administrator-equivalent, can pass any role, or has a
-trust finding.
-[#64](https://github.com/DustyStudy/grc-evidence-automation/pull/64)
-changes that. Every role that trusts an OIDC provider is listed, with
-the provider and its conditions on `aud` and `sub` under `oidc_trusts`.
-#64 is open, and this step has not run. Do it once #64 is merged and the
-collector runs that version.
+before. Before
+[#64](https://github.com/DustyStudy/grc-evidence-automation/pull/64) its
+`aws.iam_privileged_access` record stored no role's `sub`: it judged
+only AWS principals in a trust policy and listed a role only when it was
+administrator-equivalent, could pass any role, or had a trust finding.
+#64, now merged, changed that. Every role that trusts an OIDC provider
+is listed, with the provider and its conditions on `aud` and `sub` under
+`oidc_trusts`. Run this step with a collector that includes #64. What
+was run, and how it differs from the procedure, is under
+[What was run](#what-was-run) below.
 
 From a checkout whose `grc.yaml` has the management account under
 `accounts`, a `signing:` key and the S3 sink (or use the deployed
@@ -488,8 +531,9 @@ GitHub provider, whose `StringEquals` conditions hold the `aud` value
 and the `sub` from step 3. If the role is missing, check
 `max_items_per_check` first: the record lists principals up to that cap.
 
-If #64 is running before step 4, collect once before the apply as well.
-The chain then holds the old `sub` and the new one, both signed.
+If the collector includes #64 before step 4, collect once before the
+apply as well. The chain then holds the old `sub` and the new one, both
+signed.
 
 Paste into the issue: the `run_id`, the manifest's `sha256`,
 `signature.key_id`, the record's `sha256` and `collected_at`, the `sub`
@@ -506,14 +550,50 @@ shows this role's trust. The only evidence is then the operator's
 `get-role` output from step 5 and its SHA-256, which nobody signed. Say
 that in the issue; don't cite a signed run for it.
 
+### What was run
+
+Not the procedure above as written: a one-off run from the CLI, not the
+Lambda, and to a local directory, not S3.
+
+1. The `aws.iam_privileged_access` collector ran once from the CLI
+   against the management account and wrote to a local directory. Its
+   manifest was signed by an asymmetric `ECC_NIST_P256` KMS key created
+   for this purpose. That key is now managed in Terraform in the owner's
+   private organization repository.
+2. `grc-evidence verify <dir> --key-id <signing key ARN>` printed
+   `OK: 1 run(s) verified` and exited 0.
+3. The record lists the deploy role's `oidc_trusts` with the pinned
+   `ci.yml` `sub`, and both roles are compliant.
+4. The record of that first signed run was a `FAIL` all the same, for a
+   reason unrelated to this role: two other roles in the management
+   account trust the organization's security account without
+   `sts:ExternalId`.
+5. A second signed run passes, and only because the operator declared
+   the organization's own accounts with
+   `parameters.first_party_account_ids`
+   ([grc-evidence-automation #66](https://github.com/DustyStudy/grc-evidence-automation/pull/66)).
+   The record lists the declared accounts. The declaration is not
+   checked against AWS Organizations.
+
+The limits of this evidence:
+
+- **Each run is a chain of one.** The two runs are in separate
+  directories, so no link from one run to the next was verified.
+- **The wrong-key check was weak.** It used only a key ID that does not
+  exist. That does not prove a different real key is rejected.
+- **Fixed state only.** No snapshot was collected before the fix, so no
+  signed record holds the old `sub`.
+
 ## 7. What this does not prove
 
-- **Anything about the fix in AWS, yet.** Steps 4 to 6 are pending. The
-  audit and the routing ran live. The fix has a plan-only test and an
-  auditor check on the trust it would produce, and no apply.
-- **That GitHub fills `job_workflow_ref` as the fix expects.** Not
-  verified for a job defined directly in a workflow file. Step 4 is the
-  test, and it fails closed.
+- **The plan role's pull-request path.** After the apply, a CI run on
+  `main` succeeded. Whether the plan role still gets credentials on a
+  pull request is not yet tested.
+- **That GitHub fills `job_workflow_ref` in the pull request form.** The
+  run on `main` shows it is filled for a job defined directly in the
+  workflow file, in the form the deploy role expects. The
+  `refs/pull/*/merge` form the plan role expects is not tested. If it is
+  wrong, it fails closed.
 - **All of the router's writes against real GitHub.** Creating the label
   and an issue, and finding that issue on an immediate replay, ran
   against the real API in the owner repository (2026-11-30). Running it
@@ -523,32 +603,39 @@ that in the issue; don't cite a signed run for it.
   Reopening and commenting have only run against the fake in the tests.
   One failure path was also checked against the real API: a 404 is
   reported with its status and message.
-- **That a second workflow is refused.** Step 5 reads the policy and
-  reruns the auditor. Neither one tries to assume the role from another
-  workflow file on `main`. To show it, dispatch a throwaway workflow that
-  only requests the deploy role and expect `Not authorized to perform
-  sts:AssumeRoleWithWebIdentity`.
+- **That a second workflow is refused.** Not tested. Step 5 read the
+  policy and reran the auditor. Neither one tries to assume the role
+  from another workflow file on `main`. To show it, dispatch a throwaway
+  workflow that only requests the deploy role and expect `Not authorized
+  to perform sts:AssumeRoleWithWebIdentity`.
 - **That the workflow file itself is safe.** The fix narrows "any
   workflow file on `main`" to "this file on `main`". Anyone who can push
   to `main` can still change what that file does. The ruleset in step 3
-  is what covers that, and it protects only as long as it stays active.
+  is what would cover that. It is not in place, and once it is, it
+  protects only as long as it stays active.
   The plan role's pin is weaker: on a pull request the workflow file is
   the pull request's own version, so a pull request from a branch of the
   repository that edits `ci.yml` runs its edited file with the plan
   role. The pin stops other workflow files, not changes to this one.
-- **An independent review.** The reviewer account, `SysTekGuy`, is
-  controlled by the repository owner (step 3). Its approval shows the
-  mechanics work, not that a second person looked at the change. As of
-  2026-12-01 nothing enforces it either: `main` has no ruleset or branch
-  protection, and whether the plan enforces one on a private repository
-  is unconfirmed. The handoff to a second, independent operator is
-  pending.
+- **An independent review.** The account that approved the fix,
+  `SysTekGuy`, is controlled by the repository owner (step 3). Its
+  approval shows an account other than the author approved, not that a
+  second person looked at the change. Nothing enforced it either: `main`
+  still has no ruleset, the refusal checks were never run, and whether
+  the plan enforces a ruleset on a private repository is unconfirmed.
+  The handoff to a second, independent operator is pending.
 - **Separation of duties against the owner.** The repository admin who
-  wrote the fix can also edit or disable the ruleset. A second approval
+  wrote the fix can also edit or disable a ruleset. A second approval
   shows the process was followed, not that it could not be skipped.
-- **Signed evidence of the trust policy.** Not until #64 is merged and
-  step 6 has run. Even then the record stores the `sub` and does not
-  judge it.
+- **More than the fixed state, in signed evidence.** The signed record
+  in step 6 holds the pinned `sub`. No snapshot was collected before the
+  fix, so nothing signed shows the change. The collector ran one-off
+  from the CLI to a local directory, not as the Lambda writing to S3.
+  The two runs are in separate directories, so each is a chain of one. The wrong-key check used only a key ID that does not exist, which
+  does not prove a different real key is rejected. The run that passes
+  does so only because the operator declared the organization's own
+  accounts, and that declaration is not checked against AWS
+  Organizations. And the record stores the `sub`; it does not judge it.
 - **One work item under concurrency or rewording.** Two router runs at
   the same moment can both create an issue, and a later auditor version
   that rewords a finding's detail gives it a new fingerprint. The one
@@ -559,7 +646,7 @@ that in the issue; don't cite a signed run for it.
 - **More than one finding.** The audit reported six LOW findings. This
   follows one of them to a work item, and its fix also covers the same
   repository's plan role. The other four have no work item and no fix
-  here.
+  here, and the re-audit in step 5 still reports them.
 
 ## Record
 
@@ -570,11 +657,11 @@ the pending rows when the steps are run, with account IDs replaced by
 
 | Item | Value |
 |---|---|
-| Date, second maintainer | Steps 1 and 2: 2026-11-30. Second maintainer: none. Reviewer account `SysTekGuy` (owner-controlled) added and requested 2026-12-01 |
+| Date, second maintainer | Steps 1 and 2: 2026-11-30. Fix merged and subject template set: 2026-12-01. Second maintainer: none. Reviewer account `SysTekGuy` (owner-controlled) added and requested 2026-12-01; it approved the fix |
 | Step 1: audit result; `sub` before; subject template | 4 accounts, 10 roles that trust GitHub OIDC: 6 LOW, 1 MEDIUM (over-report, #105), 3 clean, no CRITICAL or HIGH. Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main`, LOW `oidc-trust`. Template: default. SHA-256 of `role-before.json`: not recorded |
 | Step 2: issue, first-run output, replay output | First write refused with `415` (fixed in `e9dca1a`). Then one issue created with the label and marker. Immediate replay created a duplicate (fixed in `b2e146e`; closed as duplicate). After both fixes, replays at 23:52:54Z and 23:52:55Z: `exists ...`, `0 created, 0 reopened, 1 already open` |
 | Step 2: label removed from the closed duplicate; issue count | Open item |
-| Step 3: fix; ruleset ID; result of each of the four checks | Fix pull request open in the owner repository, plan-only test, not applied. Auditor on the new trust: deploy role no finding, plan role the MEDIUM over-report until #105. No ruleset or branch protection on `main` as of 2026-12-01. Ruleset and the four checks: pending |
-| Step 4: plan summary line; CI run on a pull request and on `main` | Pending |
-| Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Pending |
-| Step 6: `run_id`, manifest `sha256`, signing key, `verify` output, `sub` in `oidc_trusts` | Pending, needs #64 |
+| Step 3: fix; ruleset ID; result of each of the four checks | Fix pull request approved by `SysTekGuy` (owner-controlled, not independent) and merged 2026-12-01; the work item was closed through it. No ruleset on `main`. The four checks: never run. Independent second operator: pending |
+| Step 4: plan summary line; CI run on a pull request and on `main` | Subject template set to `repo`, `context`, `job_workflow_ref` at 2026-12-01 00:28Z. Apply, run by the owner from their machine: `0 to add, 2 to change, 0 to destroy`. CI run on `main` after the apply: succeeded. CI run on a pull request: not tested |
+| Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main`, `aud` `sts.amazonaws.com`. Plan role: the same `main` value under `StringEquals`, plus `StringLike` `repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/*/merge`. SHA-256 of `role-after.json`: not recorded. Re-audit at the commit that includes #105: both roles clean; 4 accounts, 10 roles, 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (other repositories' roles), 6 clean. Work item: closed through the fix pull request. A different workflow file being denied: not tested |
+| Step 6: `run_id`, manifest `sha256`, signing key, `verify` output, `sub` in `oidc_trusts` | #64 merged. One-off CLI run of `aws.iam_privileged_access` against the management account, to a local directory, signed by an `ECC_NIST_P256` KMS key. `grc-evidence verify <dir> --key-id <signing key ARN>`: `OK: 1 run(s) verified`, exit 0. Deploy role's `oidc_trusts` holds the pinned `ci.yml` `sub`; both roles compliant. First run's record: `FAIL`, from two other roles that trust the security account without `sts:ExternalId`. Second run: passes only with `parameters.first_party_account_ids` declared (#66), not checked against AWS Organizations. Each run a chain of one. Wrong-key check: a key ID that does not exist only. No run from before the fix. `run_id`, manifest `sha256` and key ARN: not recorded here |
