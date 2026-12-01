@@ -511,6 +511,72 @@ re-run after any trust change. It was added through a pull request
 approved by the owner's second account (a solo test of the approval
 rule, not an independent review).
 
+**What a pull request gets from the plan role.** The pin cannot stop a
+pull request from a branch of the repository that edits `ci.yml` itself:
+the plan job runs the edited file with the plan role. So the plan role's
+own permissions are the boundary. Its definition in the owner
+repository is one inline policy of reads, and a read of the live role
+(2026-12-01) found exactly that: no managed policies and no permissions
+boundary.
+
+A throwaway pull request then edited `ci.yml` to add a step after
+`Plan` that tried 17 calls with the plan role's credentials, printing
+only outcomes and error codes (closed unmerged; its plan still reported
+`No changes`). The one write attempt sent a wrong `Content-MD5`, so S3
+would have rejected it even if the role were allowed to write.
+
+| Call | Result |
+|---|---|
+| Read the billing state object | Allowed (the plan needs it) |
+| List the organization's accounts | Allowed |
+| List the alerts topic's subscriptions | Allowed |
+| Read a KMS key policy (any key in the region) | Allowed |
+| List the cost export bucket | Allowed |
+| Read an object in the cost export bucket | `AccessDenied` |
+| Secrets Manager `ListSecrets` | `AccessDeniedException` |
+| SSM `GetParametersByPath` with decryption | `AccessDeniedException` |
+| KMS `GenerateDataKey` on the alerts key | `AccessDeniedException` |
+| KMS `Sign` with the evidence signing key | `AccessDeniedException` |
+| Write to the state bucket | `AccessDenied` |
+| Assume the deploy role | `AccessDenied` |
+| EC2 `CreateKeyPair` (dry run) | `UnauthorizedOperation` |
+| Cost Explorer `GetCostAndUsage` | `AccessDeniedException` |
+| IAM `ListRoles` | `AccessDenied` |
+| S3 `ListBuckets` | `AccessDenied` |
+| CloudTrail `LookupEvents` | `AccessDeniedException` |
+
+Reading another object in the state bucket was not tried: the bucket
+holds only the billing state. A missing key is no test, because S3
+answers `404` to anyone with `s3:ListBucket` on the bucket.
+
+Writes were also checked without attempting them, with
+`iam simulate-principal-policy` from the owner's machine: 136
+action-and-resource pairs, 0 allowed. They covered writes to the state
+and export buckets, KMS `Decrypt` and `Sign` and key or alias creation,
+IAM changes to the CI roles and new users, keys, policies and OIDC
+providers, and assuming the deploy role and each member account's
+administrator role. A first run of 34 SNS, budgets, Cost Explorer,
+export and Organizations writes also allowed none. The resource policies, which the simulator does
+not read, grant the role nothing more: the buckets add only a TLS deny
+and service writes, the customer keys defer to IAM and have no grants,
+and no role in the account trusts the plan role or the account root.
+
+What the plan role does give a pull request that edits `ci.yml` is
+read access that matters:
+
+- the whole billing state, which holds the alert email addresses and
+  is encrypted with S3-managed keys, so reading the object is enough;
+- the organization's account list, with each account's email address;
+- the alert topic's subscriptions, budgets and anomaly monitors;
+- the policy and metadata of every KMS key in the region;
+- the cost export bucket's configuration and object names, but not the
+  objects.
+
+The same pull request also gets the repository's Actions secrets,
+including the tfvars secret that holds the alert emails. Only
+accounts with write access can open a pull request from a branch of the
+repository; pull requests from forks get no secrets and no plan.
+
 **What a replay of the old file does.** The router believes the file it
 is given; it never looks at AWS. Replaying `findings-before.json` after
 the fix reopens issue `N` and comments that the finding was reported
@@ -644,6 +710,10 @@ The limits of this evidence:
   the pull request's own version, so a pull request from a branch of the
   repository that edits `ci.yml` runs its edited file with the plan
   role. The pin stops other workflow files, not changes to this one.
+  Step 5 shows what that gives such a pull request: no writes and no
+  decryption, but the billing state, the organization's account list
+  and other reads. Those calls were tried live; other actions were
+  simulated or read from the policy, not tried.
 - **An independent review.** The account that approved the fix,
   `SysTekGuy`, is controlled by the repository owner (step 3). Its
   approval shows an account other than the author approved, not that a
