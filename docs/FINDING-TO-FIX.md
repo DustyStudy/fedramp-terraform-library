@@ -7,6 +7,9 @@ been run. Detection, routing, the apply, the check in AWS and a signed
 evidence run have all run live. The fix was approved by a second account
 of the owner's, not a second person, and nothing enforced that approval.
 [Section 7](#7-what-this-does-not-prove) lists what is still unproven.
+[Section 8](#8-change-and-rollback-rehearsal-solo-done-live) is a solo
+rehearsal of a reversible change and its rollback through the same
+pipeline.
 The [record](#record) at the end holds what was observed.
 
 The role belongs to a private repository, so this document uses
@@ -70,6 +73,7 @@ anything else.
 | 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. Another workflow file on `main` was **denied** both roles (2026-12-01). Pull requests then lost AWS and secrets: an edited workflow on a pull request got **no secret, neither role, and no `billing` job** (2026-12-01) |
 | 6 | Signed evidence | **Done live, with limits**: [grc-evidence-automation #64](https://github.com/DustyStudy/grc-evidence-automation/pull/64) is merged, and a one-off CLI run to a local directory was signed and verified. Fixed state only; no snapshot from before the fix |
 | 7 | What this does not prove | Written below |
+| 8 | Change and rollback rehearsal | **Done live, solo** (2026-12-01): a tag added and removed through the protected workflow on `main`, each confirmed by a direct read from AWS; final plan `No changes`. A first choice of resource was **stopped before apply** because its plan held a second change |
 
 ## Before you start
 
@@ -797,6 +801,89 @@ The limits of this evidence:
   repository's plan role. The other four have no work item and no fix
   here, and the re-audit in step 5 still reports them.
 
+## 8. Change and rollback rehearsal (solo, done live)
+
+A rehearsal of the normal change path, run by the owner alone: one
+harmless, reversible change applied through the protected workflow,
+read back from AWS, rolled back the same way, read back again, and a
+final plan for drift. The approvals came from the owner's second
+account, so this shows the pipeline and the runbook working, not a
+second person operating them.
+
+**The path.** Pull requests run format, validate, lint and Trivy with
+no AWS credentials (step 5). The plan and apply jobs run only on a push
+to `main`, in the `billing` environment, and the apply job starts as
+soon as the plan job finishes. Nothing pauses between them. So the
+approval point is the merge: the ruleset needs one approval from
+someone other than the last pusher (step 3). Before each approval, the
+owner ran the same plan from their own machine with read-only use of
+their administrator session (`terraform plan -lock=false`), and the
+merge went ahead only if that plan held exactly the intended change.
+The plan on `main` was then checked against it from the run log; it
+could not have stopped the apply.
+
+**The change.** No disposable sandbox resource sits behind this
+workflow. The change was one tag, `Rehearsal = 2026-12-01`, on the
+billing stack's linked-account anomaly monitor in the management
+account. A tag has no effect on anomaly detection, and the deploy role
+may tag and untag Cost Explorer resources.
+
+**The stop.** The first choice was the alert topic. Its pre-merge plan
+showed `0 to add, 2 to change, 0 to destroy`: the tag, and the topic's
+policy shown as `known after apply`. The policy comes from a data
+source that reads the topic, so any change to the topic defers that
+read to apply time. The policy would most likely have come out the same,
+but it was a second change, so nothing was applied and the change moved
+to the anomaly monitor, which only resources refer to.
+
+**What ran** (UTC, 2026-12-01; the owner repository's pull request
+numbers are withheld):
+
+| Time | Event | Evidence |
+|---|---|---|
+| 21:40:45 | Alert topic tags read; pre-merge plan of the first choice | `Project`, `ManagedBy`. Plan `0 to add, 2 to change, 0 to destroy`. **Stopped**, nothing applied |
+| 21:43:09 | Monitor tags read before the change | `Project = aws-cost-management`, `ManagedBy = terraform`. No `Rehearsal` |
+| 21:43 | Pre-merge plan of the change, at head `424a08c` | `aws_ce_anomaly_monitor.accounts will be updated in-place`, `+ "Rehearsal" = "2026-12-01"`, `Plan: 0 to add, 1 to change, 0 to destroy`. Pull request checks passed without AWS |
+| 21:44:40 | Change approved | `APPROVED` by `SysTekGuy` (owner-controlled) at `424a08c` |
+| 21:45:01 | Change merged | `main` at `d9c55ad` |
+| 21:45:54 | Plan on `main`, run `46752306613` | The same single change, `Plan: 0 to add, 1 to change, 0 to destroy` |
+| 21:46:25 | Apply on `main`, same run | `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` |
+| 21:47:10 | Monitor tags read after the change | `Project`, `Rehearsal = 2026-12-01`, `ManagedBy` |
+| 21:47 | Pre-merge plan of the rollback, at head `df11f22` | `- "Rehearsal" = "2026-12-01" -> null`, `Plan: 0 to add, 1 to change, 0 to destroy`. The rollback's `anomaly.tf` is identical to `main` before the change |
+| 21:55:36 | Rollback approved | `APPROVED` by `SysTekGuy` at `df11f22` |
+| 21:55:58 | Rollback merged | `main` at `ebb66a4` |
+| 21:56:45 | Plan on `main`, run `46754297558` | The same single removal, `Plan: 0 to add, 1 to change, 0 to destroy` |
+| 21:57:14 | Apply on `main`, same run | `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` |
+| 21:57:36 | Final plan from the owner's machine | `No changes. Your infrastructure matches the configuration.` |
+| 21:58:35 | Final plan on `main`, run `46754297558` attempt 2 | `No changes.` Its apply: `0 added, 0 changed, 0 destroyed` |
+| 22:10:13 | Monitor tags read after the rollback | `Project`, `ManagedBy`. The same as before the change |
+
+Merge to applied took 84 seconds for the change and 76 for the
+rollback.
+
+The reads, with the account ID and monitor ID replaced:
+
+```powershell
+$env:AWS_PROFILE = '<admin-profile>'; $env:AWS_DEFAULT_REGION = 'us-east-1'
+aws sts get-caller-identity --query Account --output text    # 111122223333
+$mon = aws ce get-anomaly-monitors --query "AnomalyMonitors[?MonitorName=='org-linked-accounts'].MonitorArn | [0]" --output text
+# arn:aws:ce::111122223333:anomalymonitor/<monitor-id>
+aws ce list-tags-for-resource --resource-arn $mon --output json
+terraform plan -lock=false -no-color | Select-String -Pattern "will be|must be|Plan:|No changes|Rehearsal"
+```
+
+**What this does not show.**
+
+- A second operator. Both approving accounts are the owner's.
+- A pause between plan and apply on `main`. The stop point is the
+  pre-merge plan from the owner's machine, which reads the same state
+  and code as CI but runs with different credentials and no lock.
+- A functional rollback. A tag changes nothing the stack does, so this
+  says nothing about undoing a change that broke alerting.
+- A rollback with CI itself broken, or with the owner's machine
+  unavailable.
+- A sandbox. The resource is live, in the management account.
+
 ## Record
 
 Observed values so far. Account IDs, the owner repository's name, its
@@ -814,3 +901,4 @@ the pending rows when the steps are run, with account IDs replaced by
 | Step 4: plan summary line; CI run on a pull request and on `main` | Subject template set to `repo`, `context`, `job_workflow_ref` at 2026-12-01 00:28Z. Apply, run by the owner from their machine: `0 to add, 2 to change, 0 to destroy`. CI run on `main` after the apply: succeeded. CI run on a pull request (2026-12-01): plan job assumed the plan role and planned `No changes` |
 | Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main`, `aud` `sts.amazonaws.com`. Plan role: the same `main` value under `StringEquals`, plus `StringLike` `repo:OWNER@ID/REPO@ID:pull_request:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/pull/*/merge`. SHA-256 of `role-after.json`: not recorded. Re-audit at the commit that includes #105: both roles clean; 4 accounts, 10 roles, 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW (other repositories' roles), 6 clean. Work item: closed through the fix pull request. A different workflow file on `main` (`trust-check.yml`), run 2026-12-01: both roles `AccessDenied` on `AssumeRoleWithWebIdentity`. Later on 2026-12-01: both roles moved to the single `sub` `repo:OWNER@ID/REPO@ID:environment:billing:job_workflow_ref:OWNER/REPO/.github/workflows/ci.yml@refs/heads/main` (apply `0 to add, 2 to change, 0 to destroy`), and the secrets moved to the `billing` environment. CI on `main`: `No changes`, apply 0/0/0. `trust-check.yml` in `billing`: both denied. Edited `ci.yml` on a pull request: 0 characters of each secret, both roles `AccessDenied`, `billing` job rejected by the branch policy |
 | Step 6: `run_id`, manifest `sha256`, signing key, `verify` output, `sub` in `oidc_trusts` | #64 merged. One-off CLI run of `aws.iam_privileged_access` against the management account, to a local directory, signed by an `ECC_NIST_P256` KMS key. `grc-evidence verify <dir> --key-id <signing key ARN>`: `OK: 1 run(s) verified`, exit 0. Deploy role's `oidc_trusts` holds the pinned `ci.yml` `sub`; both roles compliant. First run's record: `FAIL`, from two other roles that trust the security account without `sts:ExternalId`. Second run: passes only with `parameters.first_party_account_ids` declared (#66), not checked against AWS Organizations. Each run a chain of one. Wrong-key check: a key ID that does not exist only. No run from before the fix. `run_id`, manifest `sha256` and key ARN: not recorded here |
+| Step 8: rehearsal commits, runs, plans, readbacks | Change: head `424a08c`, merged as `d9c55ad` (21:45:01Z), run `46752306613`, plan and apply `0 to add, 1 to change, 0 to destroy`. Rollback: head `df11f22`, merged as `ebb66a4` (21:55:58Z), run `46754297558`, the same. Monitor tags: before `Project`, `ManagedBy`; after the change plus `Rehearsal = 2026-12-01`; after the rollback `Project`, `ManagedBy`. Final plan on `main` (run `46754297558`, attempt 2) and from the owner's machine: `No changes`. Approvals: `SysTekGuy` (owner-controlled). First choice of resource stopped before apply: its plan held a second change |
