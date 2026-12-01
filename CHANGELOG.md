@@ -38,7 +38,8 @@ FedRAMP expects.
   CI run later proved the plan role's pull-request path.
   A ruleset on the owner repository's `main`, added after the fix merged,
   then refused an unapproved merge, allowed one approved by the owner's
-  second account, and refused it again once that approval was dismissed.
+  second account, refused it again once that approval was dismissed, and
+  dropped a fresh approval when a new commit was pushed.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
