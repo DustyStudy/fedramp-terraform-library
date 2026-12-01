@@ -210,9 +210,22 @@ def _wild(text):
     return "*" in text or "?" in text
 
 
+def _only_pr_number_is_wild(context, repository):
+    """True for pull_request:job_workflow_ref:REPOSITORY/PATH@refs/pull/*/merge
+    with no other wildcard. GitHub writes job_workflow_ref and owns the
+    repository's refs/pull/ namespace, so behind that literal prefix the *
+    (which in IAM also matches / and :) can only vary the pull request
+    number, and a pull_request sub with no wildcard admits every number too."""
+    prefix = f"pull_request:job_workflow_ref:{repository}/"
+    suffix = "@refs/pull/*/merge"
+    # No overlap: the suffix starts with @ and the prefix has none.
+    return context.startswith(prefix) and context.endswith(suffix) and not _wild(context[len(prefix):-len(suffix)])
+
+
 def _github_sub_problem(pattern):
     """Severity and reason for one GitHub sub pattern used with a *Like
-    operator, or None if it has no wildcard.
+    operator, or None if it has no wildcard, or none but the pull request
+    number of a workflow-pinned pull_request sub.
 
     Handles both subject formats: repo:OWNER/REPO:... and the one with
     immutable IDs, repo:OWNER@OWNER_ID/REPO@REPO_ID:... A wildcard in an ID
@@ -236,7 +249,7 @@ def _github_sub_problem(pattern):
     ids_note = ""
     if _wild(owner_id) or _wild(repo_id):
         ids_note = "; the owner and repository IDs aren't pinned, so a reused name would match"
-    if len(parts) < 3 or _wild(parts[2]):
+    if len(parts) < 3 or (_wild(parts[2]) and not _only_pr_number_is_wild(parts[2], f"{owner_name}/{repo_name}")):
         detail = f"sub '{pattern}' matches any branch, environment or pull request of {owner_name}/{repo_name}"
         return "MEDIUM", detail + ids_note
     if ids_note:

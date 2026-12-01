@@ -41,7 +41,7 @@ This module does.
 | | `sub` wildcard in the repository (`repo:acme/*`) | HIGH |
 | | Other OIDC provider (EKS, Cognito, ...) with no `sub` condition | HIGH |
 | | No `aud` condition | HIGH |
-| | `sub` wildcard in the branch or environment (`repo:acme/app:*`) | MEDIUM |
+| | `sub` wildcard in the branch, environment or pull request (`repo:acme/app:*`), other than the pull request number of a workflow-pinned `sub` | MEDIUM |
 | | Owner and repository IDs not pinned in the `repo:OWNER@ID/REPO@ID` format | LOW |
 | | GitHub trust pinned to a branch, tag or pull request whose `sub` doesn't name the workflow file (`job_workflow_ref`) | LOW |
 | Cross-account trust | `Principal: "*"` with no `aws:PrincipalOrgID`, account or ARN condition | CRITICAL |
@@ -59,6 +59,12 @@ This module does.
 `sub` patterns are only treated as wildcards under a `*Like` operator.
 Under `StringEquals`, a `*` is a literal character and matches nothing
 else. Condition keys are compared case-insensitively, as IAM does.
+
+One wildcard is not reported: the pull request number of a workflow-pinned
+`sub`, `repo:acme/app:pull_request:job_workflow_ref:acme/app/PATH@refs/pull/*/merge`
+with no other `*` or `?`. GitHub writes `job_workflow_ref`, so behind that
+literal prefix the `*` can only vary the number, which a `pull_request`
+`sub` with no wildcard admits anyway.
 
 The workflow-pin finding is reported only when the trust has no other
 OIDC finding. A `sub` pinned to a branch matches every workflow file on
