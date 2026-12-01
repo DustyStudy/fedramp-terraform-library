@@ -40,6 +40,9 @@ FedRAMP expects.
   second account, refused it again once that approval was dismissed, and
   dropped a fresh approval when a new commit was pushed.
   A second workflow file on `main` was then refused both roles by AWS.
+  A pull request that edited `ci.yml` showed what the plan role gives it:
+  reads such as the billing state and the account list, but no writes,
+  decryption or signing.
 
 ### Fixed
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
