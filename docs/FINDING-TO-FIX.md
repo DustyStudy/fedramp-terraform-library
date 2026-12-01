@@ -3,10 +3,10 @@
 This is the runbook for taking one real `trust-policy-auditor` finding
 from detection to a work item, a reviewed fix, a check in AWS and signed
 evidence. It names every command, and says for each step whether it has
-been run. Detection and routing have run live. The fix is written and
-waits for a second maintainer. Applying it, the check in AWS and the
-signed evidence have not run. The [record](#record) at the end holds
-what was observed.
+been run. Detection and routing have run live. The fix is written; its
+reviewer is a second account of the owner's, not a second person.
+Applying it, the check in AWS and the signed evidence have not run. The
+[record](#record) at the end holds what was observed.
 
 The role belongs to a private repository, so this document uses
 placeholders: `OWNER/REPO` for the owner repository, `<deploy-role>` and
@@ -64,7 +64,7 @@ anything else.
 |---|---|---|
 | 1 | Audit the live trust and pick the finding | **Done live** (2026-11-30, read-only AWS): 10 roles, 6 LOW, 1 MEDIUM over-report, 3 clean |
 | 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment **done in CI** only (`tests/python/test_route_findings.py`) |
-| 3 | Narrow fix, approved by a second person | Fix pull request **open** in the owner repository, with a plan-only Terraform test. Approval **pending, needs a second maintainer**. Ruleset and refusal checks **pending** |
+| 3 | Narrow fix, approved by a second person | Fix pull request **open** in the owner repository, with a plan-only Terraform test. Reviewer **requested** (owner-controlled second account, not independent). Ruleset **not yet in place**; refusal checks **pending**. Independent second operator **pending** |
 | 4 | Apply, and the rollback | **Pending, live** |
 | 5 | Verify in AWS | **Pending, live** |
 | 6 | Signed evidence | **Pending**: needs [grc-evidence-automation #64](https://github.com/DustyStudy/grc-evidence-automation/pull/64), which is not merged, and has not run live |
@@ -233,7 +233,7 @@ or the fallback was used;
 that. And the "owner" is a repository, not a person: who picks the issue
 up is that repository's business.
 
-## 3. The narrow fix and a second approval (fix open; approval pending, needs a second maintainer)
+## 3. The narrow fix and a second approval (fix open; reviewer not independent; ruleset pending)
 
 The fix is a pull request in the owner repository. It is private, so it
 is not linked here. It changes the trust of the two roles and nothing
@@ -257,6 +257,24 @@ is merged; with #105 it has no finding either.
 
 Check that the pull request body says `Closes #N` with the number of the
 issue from step 2, so the merge closes the work item.
+
+**Who approves, as of 2026-12-01.** The owner has no second person
+available. The approval is being exercised with `SysTekGuy`, a second
+GitHub account controlled by the repository owner. It was added to the
+owner repository as a collaborator and requested as reviewer on the fix
+pull request on 2026-12-01. That exercises the mechanics: an approval
+from an account that is not the author, a dismissed approval, a stale
+approval, a new push after an approval. It is not an independent review
+and does not show separation of duties. Below, "second maintainer" means
+this account until a second person takes over. The handoff to a second,
+independent operator (approve, receive the alert, roll back through the
+pipeline) is pending.
+
+**What is enforced, as of 2026-12-01.** Nothing: the owner repository
+has no ruleset and no branch protection on `main`, so the fix could be
+merged without an approval. The step still needs a ruleset that requires
+one approving review, dismisses stale approvals on a push and requires
+approval of the most recent push.
 
 The approval has to be enforced by GitHub, not by habit. See what the
 owner repository enforces today:
@@ -292,11 +310,12 @@ EOF
 ```
 
 GitHub never counts an author's review of their own pull request, so one
-required approval means a second person. The second maintainer needs
-write access to the repository for the approval to count. Whether
-GitHub enforces rulesets on a private repository depends on the
-account's plan; that was not checked, so confirm the ruleset is listed
-as active after the call.
+required approval means a second account. The second maintainer needs
+write access to the repository for the approval to count. GitHub
+enforces rulesets and branch protection on a private repository only on
+a paid plan, and the plan was not checked. A ruleset listed as active is
+not proof: confirm enforcement with the first check below (try to merge
+without an approval and record the refusal).
 
 Run the refusal checks on a throwaway pull request under the same
 ruleset (a one-line documentation change), not on the fix. If a refusal
@@ -517,6 +536,13 @@ that in the issue; don't cite a signed run for it.
   the pull request's own version, so a pull request from a branch of the
   repository that edits `ci.yml` runs its edited file with the plan
   role. The pin stops other workflow files, not changes to this one.
+- **An independent review.** The reviewer account, `SysTekGuy`, is
+  controlled by the repository owner (step 3). Its approval shows the
+  mechanics work, not that a second person looked at the change. As of
+  2026-12-01 nothing enforces it either: `main` has no ruleset or branch
+  protection, and whether the plan enforces one on a private repository
+  is unconfirmed. The handoff to a second, independent operator is
+  pending.
 - **Separation of duties against the owner.** The repository admin who
   wrote the fix can also edit or disable the ruleset. A second approval
   shows the process was followed, not that it could not be skipped.
@@ -544,11 +570,11 @@ the pending rows when the steps are run, with account IDs replaced by
 
 | Item | Value |
 |---|---|
-| Date, second maintainer | Steps 1 and 2: 2026-11-30. Second maintainer: none yet |
+| Date, second maintainer | Steps 1 and 2: 2026-11-30. Second maintainer: none. Reviewer account `SysTekGuy` (owner-controlled) added and requested 2026-12-01 |
 | Step 1: audit result; `sub` before; subject template | 4 accounts, 10 roles that trust GitHub OIDC: 6 LOW, 1 MEDIUM (over-report, #105), 3 clean, no CRITICAL or HIGH. Deploy role: `StringEquals` `repo:OWNER@ID/REPO@ID:ref:refs/heads/main`, LOW `oidc-trust`. Template: default. SHA-256 of `role-before.json`: not recorded |
 | Step 2: issue, first-run output, replay output | First write refused with `415` (fixed in `e9dca1a`). Then one issue created with the label and marker. Immediate replay created a duplicate (fixed in `b2e146e`; closed as duplicate). After both fixes, replays at 23:52:54Z and 23:52:55Z: `exists ...`, `0 created, 0 reopened, 1 already open` |
 | Step 2: label removed from the closed duplicate; issue count | Open item |
-| Step 3: fix; ruleset ID; result of each of the four checks | Fix pull request open in the owner repository, plan-only test, not applied. Auditor on the new trust: deploy role no finding, plan role the MEDIUM over-report until #105. Ruleset and the four checks: pending |
+| Step 3: fix; ruleset ID; result of each of the four checks | Fix pull request open in the owner repository, plan-only test, not applied. Auditor on the new trust: deploy role no finding, plan role the MEDIUM over-report until #105. No ruleset or branch protection on `main` as of 2026-12-01. Ruleset and the four checks: pending |
 | Step 4: plan summary line; CI run on a pull request and on `main` | Pending |
 | Step 5: `sub` after, SHA-256 of `role-after.json`; auditor findings for the two roles; issue state | Pending |
 | Step 6: `run_id`, manifest `sha256`, signing key, `verify` output, `sub` in `oidc_trusts` | Pending, needs #64 |
