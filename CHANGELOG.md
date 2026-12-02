@@ -12,6 +12,20 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-01
+
+Routes trust-policy findings to their owners as GitHub issues, removes a
+false positive for workflow-pinned pull-request subjects, and narrows the
+`iam-access-control` developer boundary, plus fixes from a release-gate
+review of everything merged since 4.1.0 (#97 to #114). Only the boundary
+change takes effect on upgrade; `route_findings.py` is new and opt-in.
+
+### Upgrade notes
+- **Narrows a permission:** the `iam-access-control` developer permission
+  boundary now allows `logs:GetQueryResults` only on `/aws/lambda/*` log
+  groups. Principals under the boundary that read Logs Insights results for
+  other log groups are denied after you apply.
+
 ### Added
 - `trust-policy-auditor`: `scripts/route_findings.py` turns the Lambda's
   response into one GitHub issue per finding in the repository that owns the
@@ -61,7 +75,10 @@ FedRAMP expects.
   are refused, because urllib forwarded the token to any redirect target,
   including other hosts and plain http; an issue GitHub creates without the
   label, and an issue listing that is not a list of issues, are reported as
-  failures instead of causing a duplicate next run or a traceback.
+  failures instead of causing a duplicate next run or a traceback. Also
+  from that review: the comment is posted before the reopen, so a failed
+  reopen is completed by the next run; a rejected token (`401`) stops the
+  run; a listing entry with malformed labels is skipped.
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
   request number of a pinned workflow
   (`...:pull_request:job_workflow_ref:OWNER/REPO/PATH@refs/pull/*/merge`) is no
