@@ -12,6 +12,12 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-02
+
+Fixes a duplicate-issue bug in `trust-policy-auditor`'s
+`route_findings.py`, found by a live check against the GitHub API. No
+Terraform changes; nothing changes on upgrade for modules.
+
 ### Fixed
 - `trust-policy-auditor` `route_findings.py`: a replay straight after a run
   no longer files a duplicate issue. GitHub's issue list, unfiltered too,
