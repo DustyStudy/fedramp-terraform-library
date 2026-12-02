@@ -214,8 +214,11 @@ def _only_pr_number_is_wild(context, repository):
     """True for pull_request:job_workflow_ref:REPOSITORY/PATH@refs/pull/*/merge
     with no other wildcard. GitHub writes job_workflow_ref and owns the
     repository's refs/pull/ namespace, so behind that literal prefix the *
-    (which in IAM also matches / and :) can only vary the pull request
-    number, and a pull_request sub with no wildcard admits every number too."""
+    (which in IAM also matches / and :) only admits pull_request runs of
+    that workflow in that repository: it varies the pull request number, and
+    with a sub template that adds claims after job_workflow_ref it can also
+    span those claims. A pull_request sub with no wildcard admits every
+    number too."""
     prefix = f"pull_request:job_workflow_ref:{repository}/"
     suffix = "@refs/pull/*/merge"
     # No overlap: the suffix starts with @ and the prefix has none.

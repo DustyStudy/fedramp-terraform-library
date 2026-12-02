@@ -1,5 +1,7 @@
+import http.server
 import io
 import json
+import threading
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -38,6 +40,8 @@ def github(fn, monkeypatch):
             self.comments = []
             self.calls = []
             self.fail_on = None
+            self.fail_repo = None  # every call to this repo fails, like an archived one
+            self.drop_labels = False  # GitHub silently drops labels the token may not set
 
         def add(self, repo, body, state="open", **extra):
             issues = self.issues.setdefault(repo, [])
@@ -52,6 +56,8 @@ def github(fn, monkeypatch):
             url = urlsplit(path)
             _, _, owner, name, kind, *rest = url.path.split("/")
             repo = f"{owner}/{name}"
+            if repo == self.fail_repo:
+                raise fn.GitHubError(410, "Issues are disabled for this repo")
             issues = self.issues.setdefault(repo, [])
             labels = self.labels.setdefault(repo, set())
             if (method, kind) == ("GET", "issues"):
@@ -71,7 +77,7 @@ def github(fn, monkeypatch):
                     "state": "open",
                     "title": body["title"],
                     "body": body["body"],
-                    "labels": [{"name": name} for name in body["labels"] if name in labels],
+                    "labels": [{"name": name} for name in body["labels"] if name in labels and not self.drop_labels],
                 }
                 issues.insert(0, issue)
                 return issue
@@ -154,6 +160,18 @@ def test_closed_issue_is_reopened_not_duplicated(fn, github, run, capsys):
     assert [(repo, number) for repo, number, _ in github.comments] == [(DEFAULT_REPO, 1)]
     assert "reported this again" in github.comments[0][2]
     assert f"reopened {DEFAULT_REPO}#1" in capsys.readouterr().out
+
+
+def test_an_issue_closed_as_not_planned_is_left_closed(fn, github, run, capsys):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed", state_reason="not_planned")
+
+    assert run() == 0
+
+    assert github.real_issues(DEFAULT_REPO)[0]["state"] == "closed"
+    assert [c for c in github.calls if c[0] != "GET"] == []
+    out = capsys.readouterr().out
+    assert f"not planned {DEFAULT_REPO}#1" in out
+    assert "1 closed as not planned" in out
 
 
 @pytest.mark.parametrize("states", [("open", "closed"), ("closed", "open")])
@@ -314,6 +332,61 @@ def test_github_failure_exits_1_after_reporting_what_succeeded(github, run, caps
     assert len(github.real_issues(DEFAULT_REPO)) == 1
 
 
+def test_a_failing_owner_repo_does_not_stop_the_other_repos(github, run, capsys):
+    other = {**FINDING, "resource": RUNNER + "-2"}
+    github.fail_repo = OWNER_REPO
+
+    assert run(findings=[FINDING, other, dict(FINDING)], owners={RUNNER: OWNER_REPO}) == 1
+
+    (issue,) = github.real_issues(DEFAULT_REPO)
+    assert issue["title"].endswith(RUNNER + "-2")
+    assert len([c for c in github.calls if c[1].startswith(f"/repos/{OWNER_REPO}/")]) == 1  # not retried per finding
+    captured = capsys.readouterr()
+    assert "410: Issues are disabled" in captured.err
+    assert "1 created, 0 reopened, 0 already open, 1 failed, 1 skipped after a failure" in captured.out
+
+
+def test_an_issue_created_without_the_label_is_an_error(github, run, capsys):
+    github.drop_labels = True
+
+    assert run() == 1
+
+    assert f"{DEFAULT_REPO}#1 was created without the {LABEL} label" in capsys.readouterr().err
+    assert run() == 1
+    assert len(github.real_issues(DEFAULT_REPO)) == 2  # one per run until the token is fixed, as documented
+
+
+def test_a_failed_reopen_still_gets_its_comment_and_is_reopened_on_rerun(fn, github, run):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")
+    github.fail_on = ("PATCH", 3)  # list, comment, then the reopen fails
+
+    assert run() == 1
+    assert len(github.comments) == 1
+    github.fail_on = None
+
+    assert run() == 0
+    assert github.real_issues(DEFAULT_REPO)[0]["state"] == "open"
+
+
+def test_a_rejected_token_stops_the_run_at_the_first_repo(fn, github, run, monkeypatch, capsys):
+    def unauthorized(method, path, body=None):
+        github.calls.append((method, path))
+        raise fn.GitHubError(401, "Bad credentials")
+
+    monkeypatch.setattr(fn, "_github", unauthorized)
+
+    assert run(findings=[FINDING, {**FINDING, "resource": RUNNER + "-2"}], owners={RUNNER: OWNER_REPO}) == 1
+    assert len(github.calls) == 1
+    assert "run stopped: 401" in capsys.readouterr().err
+
+
+def test_an_issue_with_odd_labels_in_the_listing_is_skipped_not_a_crash(fn, github, run):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), labels=["trust-policy-finding", {"no": "name"}])
+
+    assert run() == 0
+    assert len(github.real_issues(DEFAULT_REPO)) == 2
+
+
 def test_missing_token_exits_2_before_any_call(github, run, monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_TOKEN")
 
@@ -371,11 +444,12 @@ def test_bad_default_repo_exits_2(fn, tmp_path, repo):
 def test_github_helper_sends_json_bodies_with_a_content_type(fn, monkeypatch):
     sent = []
 
-    def urlopen(request, timeout):
-        sent.append(request)
-        return io.BytesIO(b'{"name": "trust-policy-finding"}')
+    class Opener:
+        def open(self, request, timeout):
+            sent.append(request)
+            return io.BytesIO(b'{"name": "trust-policy-finding"}')
 
-    monkeypatch.setattr(fn.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(fn, "_OPENER", Opener())
     monkeypatch.setenv("GITHUB_TOKEN", "testing")
     monkeypatch.setenv("GITHUB_API_URL", "https://ghe.example.com/api/v3/")
 
@@ -391,3 +465,43 @@ def test_github_helper_sends_json_bodies_with_a_content_type(fn, monkeypatch):
     assert get.get_method() == "GET"
     assert get.data is None
     assert not get.has_header("Content-type")
+
+
+def test_github_helper_refuses_redirects_so_the_token_stays_put(fn, monkeypatch):
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Authorization")))
+            if self.path.startswith("/api/"):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/elsewhere")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"[]")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GITHUB_TOKEN", "testing")
+    monkeypatch.setenv("GITHUB_API_URL", f"http://127.0.0.1:{server.server_port}/api")
+    try:
+        with pytest.raises(fn.GitHubError) as error:
+            fn._github("GET", "/repos/acme/prowler/issues")
+    finally:
+        server.shutdown()
+
+    assert error.value.status == 302
+    assert seen == [("/api/repos/acme/prowler/issues", "Bearer testing")]
+
+
+@pytest.mark.parametrize("page", [{"message": "odd"}, ["not an issue"]])
+def test_a_listing_that_is_not_a_list_of_issues_is_a_github_error(fn, monkeypatch, page):
+    monkeypatch.setattr(fn, "_github", lambda method, path, body=None: page)
+
+    with pytest.raises(fn.GitHubError):
+        fn.existing_issues("acme/prowler")
