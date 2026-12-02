@@ -48,6 +48,9 @@ FIELDS = ("severity", "check", "account", "resource", "detail")
 # Goes into the request path, so "." and ".." are refused as a repository name.
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.{1,2}$)[A-Za-z0-9_.-]+")
 PER_PAGE = 100
+# A discussion, or an issue moved to a repository the token can't read, answers 404
+# between issues; this many 404s in a row end the fetch past the listing.
+MISSES = 3
 
 
 class GitHubError(Exception):
@@ -149,19 +152,23 @@ def existing_issues(repo):
         page += 1
     # shortcut: assumes the listing lags only at its newest end; an older issue missing while a newer one is listed is not found
     unlisted = []
-    number = max((i["number"] for i in listed if isinstance(i.get("number"), int)), default=0) + 1
-    while True:
+    if not all(type(i.get("number")) is int for i in listed):
+        raise GitHubError(None, f"GET /repos/{repo}/issues: an issue in the listing has no number")
+    number = max((i["number"] for i in listed), default=0) + 1
+    misses = 0
+    while misses < MISSES:
         try:
             issue = _github("GET", f"/repos/{repo}/issues/{number}")
         except GitHubError as exc:
-            if exc.status == 404:  # no issue or pull request has this number yet
-                break
-            if exc.status not in (301, 410):  # transferred or deleted: a gap, keep going
+            if exc.status == 404:  # not created yet, or a discussion or out-of-reach issue
+                misses += 1
+            elif exc.status not in (301, 410):  # transferred or deleted: a gap, keep going
                 raise
         else:
             if not isinstance(issue, dict):
                 raise GitHubError(None, f"GET /repos/{repo}/issues/{number}: the response is not an issue")
             unlisted.insert(0, issue)  # newest first, like the listing
+            misses = 0
         number += 1
 
     found = {}

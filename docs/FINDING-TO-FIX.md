@@ -67,7 +67,7 @@ anything else.
 | Step | What | Status |
 |---|---|---|
 | 1 | Audit the live trust and pick the finding | **Done live** (2026-11-30, read-only AWS): 10 roles, 6 LOW, 1 MEDIUM over-report, 3 clean |
-| 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment, "not planned", a rejected token and a renamed repository **done live** in a live check on 2026-12-02 in a throwaway private repository; it found a third bug (below), fixed in v4.2.1 |
+| 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment, "not planned", a rejected token and a renamed repository **done live** in a live check on 2026-12-02 in a throwaway private repository; it found a third bug (below), fixed after v4.2.0 (CHANGELOG `[Unreleased]`) |
 | 3 | Narrow fix, approved by a second person | Fix pull request **approved and merged** (2026-12-01); the approver is an owner-controlled second account, **not independent**. Work item **closed** through it. Ruleset on `main` **added after the merge** (2026-12-01); on test pull requests it **refused** an unapproved merge, **allowed** the merge once the second account approved, and **refused** it again after that approval was dismissed. A new push **dismissed** a fresh approval and blocked the merge (stale-approval check). Independent second operator **pending** |
 | 4 | Apply, and the rollback | Apply **done live**: subject template set (2026-12-01 00:28Z), `0 to add, 2 to change, 0 to destroy`, and a CI run on `main` succeeded afterwards. A pull-request run (2026-12-01) got plan-role credentials too |
 | 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. Another workflow file on `main` was **denied** both roles (2026-12-01). Pull requests then lost AWS and secrets: an edited workflow on a pull request got **no secret, neither role, and no `billing` job** (2026-12-01) |
@@ -238,8 +238,9 @@ fetches, by number, the issues created after the newest one listed.
 With that fix, the same check printed `exists` on two immediate
 replays; reopened an issue closed as completed, with its comment; left
 an issue closed as "not planned" closed on two runs; stopped with `401`
-on a bad token; and refused the `301` of a renamed repository. The step
-5 at Nov 30 above passed only because the list happened to be quick.
+on a bad token; and refused the `301` of a renamed repository. Step 5
+on Nov 30 passed because by then the issue was no longer new: it had
+existed since step 3.
 
 Two things this live run can't show, because there is only one owner
 repository so far. With `--default-repo` set to the same repository, as

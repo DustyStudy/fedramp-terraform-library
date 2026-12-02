@@ -176,7 +176,33 @@ def test_issues_past_the_listing_skip_deleted_numbers(fn, github, run):
     assert run() == 0
 
     assert len(github.real_issues(DEFAULT_REPO)) == 3
-    assert ("GET", f"/repos/{DEFAULT_REPO}/issues/4") in github.calls  # stops at the first 404
+    assert [path for method, path in github.calls if method == "GET"][-3:] == [
+        f"/repos/{DEFAULT_REPO}/issues/{n}" for n in (4, 5, 6)
+    ]  # stops after three 404s in a row
+
+
+def test_a_404_gap_past_the_listing_does_not_hide_a_newer_issue(fn, github, run):
+    # A discussion number answers 404 between issues; issue 3 must still be found.
+    github.add(DEFAULT_REPO, "unrelated")  # 1
+    github.add(DEFAULT_REPO, "discussion")  # 2, stands in for a discussion number
+    github.add(DEFAULT_REPO, fn.marker(FINDING))  # 3
+    github.unlisted = 2
+    github.issues[DEFAULT_REPO] = [i for i in github.issues[DEFAULT_REPO] if i["number"] != 2]
+
+    assert run() == 0
+
+    assert len(github.real_issues(DEFAULT_REPO)) == 2
+
+
+def test_an_unlisted_closed_issue_is_newer_and_decides(fn, github, run, capsys):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")  # 1, listed
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed", state_reason="not_planned")  # 2, not listed yet
+    github.unlisted = 1
+
+    assert run() == 0
+
+    assert f"not planned {DEFAULT_REPO}#2" in capsys.readouterr().out
+    assert [c for c in github.calls if c[0] != "GET"] == []
 
 
 def test_the_same_finding_twice_in_one_file_is_one_issue(github, run):
@@ -228,7 +254,7 @@ def test_issues_are_listed_without_the_label_filter(github, run):
 
     assert [path for method, path in github.calls if method == "GET"] == [
         f"/repos/{DEFAULT_REPO}/issues?state=all&per_page=100&page=1",
-        f"/repos/{DEFAULT_REPO}/issues/1",  # past the newest listed: none yet
+        *(f"/repos/{DEFAULT_REPO}/issues/{n}" for n in (1, 2, 3)),  # past the newest listed: none yet
     ]
 
 
@@ -361,7 +387,7 @@ def test_unscanned_accounts_are_a_warning_and_close_nothing(fn, github, run, cap
 
 def test_github_failure_exits_1_after_reporting_what_succeeded(github, run, capsys):
     second = {**FINDING, "resource": RUNNER + "-2"}
-    github.fail_on = ("POST", 5)  # list, past-the-list fetch, label, first issue, then the second issue fails
+    github.fail_on = ("POST", 7)  # list, three past-the-list fetches, label, first issue, then the second issue fails
 
     assert run(findings=[FINDING, second]) == 1
 
@@ -397,7 +423,7 @@ def test_an_issue_created_without_the_label_is_an_error(github, run, capsys):
 
 def test_a_failed_reopen_still_gets_its_comment_and_is_reopened_on_rerun(fn, github, run):
     github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")
-    github.fail_on = ("PATCH", 4)  # list, past-the-list fetch, comment, then the reopen fails
+    github.fail_on = ("PATCH", 6)  # list, three past-the-list fetches, comment, then the reopen fails
 
     assert run() == 1
     assert len(github.comments) == 1
