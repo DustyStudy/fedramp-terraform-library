@@ -42,6 +42,8 @@ def github(fn, monkeypatch):
             self.fail_on = None
             self.fail_repo = None  # every call to this repo fails, like an archived one
             self.drop_labels = False  # GitHub silently drops labels the token may not set
+            self.unlisted = 0  # the newest issues the listing does not show yet, as live
+            self.gone = set()  # issue numbers that answer 410, like a deleted issue
 
         def add(self, repo, body, state="open", **extra):
             issues = self.issues.setdefault(repo, [])
@@ -60,12 +62,19 @@ def github(fn, monkeypatch):
                 raise fn.GitHubError(410, "Issues are disabled for this repo")
             issues = self.issues.setdefault(repo, [])
             labels = self.labels.setdefault(repo, set())
-            if (method, kind) == ("GET", "issues"):
+            if (method, kind, rest) == ("GET", "issues", []):
                 query = dict(parse_qsl(url.query))
                 # The real `labels` filter lags behind new issues, so it must not be used.
                 assert "labels" not in query and query["state"] == "all"
                 size, page = int(query["per_page"]), int(query["page"])
-                return issues[(page - 1) * size : page * size]
+                return issues[self.unlisted :][(page - 1) * size : page * size]
+            if (method, kind) == ("GET", "issues"):
+                if int(rest[0]) in self.gone:
+                    raise fn.GitHubError(410, "This issue was deleted")
+                found = [i for i in issues if i["number"] == int(rest[0])]
+                if not found:
+                    raise fn.GitHubError(404, "Not Found")
+                return found[0]
             if (method, kind) == ("POST", "labels"):
                 if body["name"] in labels:
                     raise fn.GitHubError(422, "Validation Failed", ["already_exists"])
@@ -144,6 +153,58 @@ def test_replaying_the_same_input_creates_nothing(github, run, capsys):
     assert "0 created, 0 reopened, 1 already open" in out
 
 
+def test_an_immediate_replay_finds_an_issue_the_listing_does_not_show_yet(github, run, capsys):
+    # Live, 2026-12-02: the unfiltered listing left out a new issue for 7-9 s,
+    # so a replay at once filed a duplicate. Fetching by number is immediate.
+    run()
+    github.unlisted = 1
+    capsys.readouterr()
+
+    assert run() == 0
+
+    assert len(github.real_issues(DEFAULT_REPO)) == 1
+    assert "0 created, 0 reopened, 1 already open" in capsys.readouterr().out
+
+
+def test_issues_past_the_listing_skip_deleted_numbers(fn, github, run):
+    github.add(DEFAULT_REPO, "unrelated")  # 1
+    github.add(DEFAULT_REPO, "deleted")  # 2
+    github.add(DEFAULT_REPO, fn.marker(FINDING))  # 3, the finding's issue
+    github.unlisted = 2
+    github.gone = {2}
+
+    assert run() == 0
+
+    assert len(github.real_issues(DEFAULT_REPO)) == 3
+    assert [path for method, path in github.calls if method == "GET"][-3:] == [
+        f"/repos/{DEFAULT_REPO}/issues/{n}" for n in (4, 5, 6)
+    ]  # stops after three 404s in a row
+
+
+def test_a_404_gap_past_the_listing_does_not_hide_a_newer_issue(fn, github, run):
+    # A discussion number answers 404 between issues; issue 3 must still be found.
+    github.add(DEFAULT_REPO, "unrelated")  # 1
+    github.add(DEFAULT_REPO, "discussion")  # 2, stands in for a discussion number
+    github.add(DEFAULT_REPO, fn.marker(FINDING))  # 3
+    github.unlisted = 2
+    github.issues[DEFAULT_REPO] = [i for i in github.issues[DEFAULT_REPO] if i["number"] != 2]
+
+    assert run() == 0
+
+    assert len(github.real_issues(DEFAULT_REPO)) == 2
+
+
+def test_an_unlisted_closed_issue_is_newer_and_decides(fn, github, run, capsys):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")  # 1, listed
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed", state_reason="not_planned")  # 2, not listed yet
+    github.unlisted = 1
+
+    assert run() == 0
+
+    assert f"not planned {DEFAULT_REPO}#2" in capsys.readouterr().out
+    assert [c for c in github.calls if c[0] != "GET"] == []
+
+
 def test_the_same_finding_twice_in_one_file_is_one_issue(github, run):
     run(findings=[FINDING, dict(FINDING)])
 
@@ -191,7 +252,10 @@ def test_an_open_issue_wins_over_a_closed_one_with_the_same_marker(fn, github, r
 def test_issues_are_listed_without_the_label_filter(github, run):
     run()
 
-    assert [path for method, path in github.calls if method == "GET"] == [f"/repos/{DEFAULT_REPO}/issues?state=all&per_page=100&page=1"]
+    assert [path for method, path in github.calls if method == "GET"] == [
+        f"/repos/{DEFAULT_REPO}/issues?state=all&per_page=100&page=1",
+        *(f"/repos/{DEFAULT_REPO}/issues/{n}" for n in (1, 2, 3)),  # past the newest listed: none yet
+    ]
 
 
 @pytest.mark.parametrize("labels", [[], [{"name": "bug"}]])
@@ -219,7 +283,8 @@ def test_a_match_on_the_second_page_is_found(fn, github, run):
     assert run() == 0
 
     assert len(github.real_issues(DEFAULT_REPO)) == fn.PER_PAGE + 1
-    assert [path.rsplit("page=", 1)[1] for method, path in github.calls if method == "GET"] == ["1", "2"]
+    pages = [path.rsplit("page=", 1)[1] for method, path in github.calls if method == "GET" and "page=" in path]
+    assert pages == ["1", "2"]
 
 
 def test_pull_requests_in_the_listing_are_ignored(fn, github, run):
@@ -322,7 +387,7 @@ def test_unscanned_accounts_are_a_warning_and_close_nothing(fn, github, run, cap
 
 def test_github_failure_exits_1_after_reporting_what_succeeded(github, run, capsys):
     second = {**FINDING, "resource": RUNNER + "-2"}
-    github.fail_on = ("POST", 4)  # list, label, first issue, then the second issue fails
+    github.fail_on = ("POST", 7)  # list, three past-the-list fetches, label, first issue, then the second issue fails
 
     assert run(findings=[FINDING, second]) == 1
 
@@ -358,7 +423,7 @@ def test_an_issue_created_without_the_label_is_an_error(github, run, capsys):
 
 def test_a_failed_reopen_still_gets_its_comment_and_is_reopened_on_rerun(fn, github, run):
     github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")
-    github.fail_on = ("PATCH", 3)  # list, comment, then the reopen fails
+    github.fail_on = ("PATCH", 6)  # list, three past-the-list fetches, comment, then the reopen fails
 
     assert run() == 1
     assert len(github.comments) == 1

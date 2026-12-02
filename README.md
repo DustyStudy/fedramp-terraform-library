@@ -208,8 +208,8 @@ terraform init -backend=false
 terraform test
 ```
 
-Latest results (v4.2.0 release candidate, 2026-12-01): `terraform validate`
-39/39 directories, `terraform test` 254/254 runs, pytest 474 passed, ruff
+Latest results (v4.2.1, 2026-12-02): `terraform validate`
+39/39 directories, `terraform test` 254/254 runs, pytest 478 passed, ruff
 clean, and the full CI pipeline (floor Terraform 1.12.0 and latest 1.17.2,
 TFLint, Checkov, Trivy, Gitleaks, zizmor, CodeQL) green. Tests use dummy
 credentials and mocked AWS and GitHub APIs; live checks are listed in
@@ -253,7 +253,7 @@ see `CONTRIBUTING.md` for the pattern.
    configuration:
    ```hcl
    module "org_cloudtrail" {
-     source          = "github.com/DustyStudy/fedramp-terraform-library//modules/org-cloudtrail?ref=v4.2.0"
+     source          = "github.com/DustyStudy/fedramp-terraform-library//modules/org-cloudtrail?ref=v4.2.1"
      organization_id = "o-xxxxxxxxxx"
    }
    ```

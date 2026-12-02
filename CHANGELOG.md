@@ -12,6 +12,23 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-02
+
+Fixes a duplicate-issue bug in `trust-policy-auditor`'s
+`route_findings.py`, found by a live check against the GitHub API. No
+Terraform changes; nothing changes on upgrade for modules.
+
+### Fixed
+- `trust-policy-auditor` `route_findings.py`: a replay straight after a run
+  no longer files a duplicate issue. GitHub's issue list, unfiltered too,
+  left out a new issue for 7 to 9 seconds in a live check on 2026-12-02, so
+  4.2.0 could open a second issue for the same finding within that window.
+  The router now also fetches, by number, the issues created after the
+  newest one listed (skipping deleted and transferred numbers), which
+  GitHub returns at once. The same live check confirmed the 4.2.0 fixes
+  against the real API: reopen with its comment, "not planned" left closed,
+  `401` stops the run, and a renamed repository's `301` is refused.
+
 ## [4.2.0] - 2026-12-01
 
 Routes trust-policy findings to their owners as GitHub issues, removes a
