@@ -343,7 +343,7 @@ def test_a_failing_owner_repo_does_not_stop_the_other_repos(github, run, capsys)
     assert len([c for c in github.calls if c[1].startswith(f"/repos/{OWNER_REPO}/")]) == 1  # not retried per finding
     captured = capsys.readouterr()
     assert "410: Issues are disabled" in captured.err
-    assert "1 created, 0 reopened, 0 already open, 2 failed" in captured.out
+    assert "1 created, 0 reopened, 0 already open, 1 failed, 1 skipped after a failure" in captured.out
 
 
 def test_an_issue_created_without_the_label_is_an_error(github, run, capsys):
@@ -351,7 +351,40 @@ def test_an_issue_created_without_the_label_is_an_error(github, run, capsys):
 
     assert run() == 1
 
-    assert "label" in capsys.readouterr().err
+    assert f"{DEFAULT_REPO}#1 was created without the {LABEL} label" in capsys.readouterr().err
+    assert run() == 1
+    assert len(github.real_issues(DEFAULT_REPO)) == 2  # one per run until the token is fixed, as documented
+
+
+def test_a_failed_reopen_still_gets_its_comment_and_is_reopened_on_rerun(fn, github, run):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), state="closed")
+    github.fail_on = ("PATCH", 3)  # list, comment, then the reopen fails
+
+    assert run() == 1
+    assert len(github.comments) == 1
+    github.fail_on = None
+
+    assert run() == 0
+    assert github.real_issues(DEFAULT_REPO)[0]["state"] == "open"
+
+
+def test_a_rejected_token_stops_the_run_at_the_first_repo(fn, github, run, monkeypatch, capsys):
+    def unauthorized(method, path, body=None):
+        github.calls.append((method, path))
+        raise fn.GitHubError(401, "Bad credentials")
+
+    monkeypatch.setattr(fn, "_github", unauthorized)
+
+    assert run(findings=[FINDING, {**FINDING, "resource": RUNNER + "-2"}], owners={RUNNER: OWNER_REPO}) == 1
+    assert len(github.calls) == 1
+    assert "run stopped: 401" in capsys.readouterr().err
+
+
+def test_an_issue_with_odd_labels_in_the_listing_is_skipped_not_a_crash(fn, github, run):
+    github.add(DEFAULT_REPO, fn.marker(FINDING), labels=["trust-policy-finding", {"no": "name"}])
+
+    assert run() == 0
+    assert len(github.real_issues(DEFAULT_REPO)) == 2
 
 
 def test_missing_token_exits_2_before_any_call(github, run, monkeypatch, capsys):

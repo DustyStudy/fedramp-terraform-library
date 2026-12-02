@@ -28,7 +28,7 @@ Env vars:
 
 Exit codes: 0 done; 1 a GitHub call failed (the rest of that repository's
 findings are skipped, other repositories are still handled, and a rerun
-picks up what was missed); 2 the input or arguments can't be used.
+picks up what was missed; a rejected token stops the run); 2 the input or arguments can't be used.
 """
 
 import argparse
@@ -121,6 +121,11 @@ def _github(method, path, body=None):
         raise GitHubError(None, f"{method} {path}: {exc}") from exc
 
 
+def _labels(issue):
+    # GitHub matches label names without case.
+    return [label["name"].lower() for label in issue.get("labels") or [] if isinstance(label, dict) and isinstance(label.get("name"), str)]
+
+
 def existing_issues(repo):
     """{marker: issue} for every issue with the label in repo, open or closed.
 
@@ -141,13 +146,13 @@ def existing_issues(repo):
             if "pull_request" in issue:  # the issues API lists pull requests too
                 continue
             # Anyone who can open an issue can write a marker; only people with
-            # triage rights can set the label. GitHub matches label names without case.
-            if LABEL not in [label["name"].lower() for label in issue["labels"]]:
+            # triage rights can set the label.
+            if LABEL not in _labels(issue):
                 continue
             # Only the first line counts as the marker: the rest of the body
             # quotes the finding, whose text comes from the trust policy.
             first_line = (issue.get("body") or "").split("\n", 1)[0].strip()
-            if first_line not in found or issue["state"] == "open":
+            if first_line not in found or issue.get("state") == "open":
                 found[first_line] = issue
         if len(batch) < PER_PAGE:
             return found
@@ -198,7 +203,7 @@ def route(findings, owners, default_repo, dry_run=False):
             print(f"would file in {repo}, unless it already has an issue for it: {what}")
             continue
         if repo in failed:
-            counts["failed"] += 1
+            counts["skipped"] += 1
             print(f"skipped {repo}, an earlier call to it failed: {what}")
             continue
         # One repo that is archived, has Issues off or is out of the token's
@@ -206,6 +211,8 @@ def route(findings, owners, default_repo, dry_run=False):
         try:
             action, issue = _route_one(finding, repo, issues, labeled, today)
         except GitHubError as exc:
+            if exc.status == 401:  # a bad token fails every repo; don't try them all
+                raise
             failed.add(repo)
             counts["failed"] += 1
             print(f"error: GitHub API call failed for {repo}: {exc}", file=sys.stderr)
@@ -228,7 +235,7 @@ def _route_one(finding, repo, issues, labeled, today):
         issue = _github("POST", f"/repos/{repo}/issues", {"title": title, "body": _body(finding, today), "labels": [LABEL]})
         issues[repo][marker(finding)] = issue  # a repeat later in the same file finds it
         # An issue without the label is invisible to the next run, which would file it again.
-        if LABEL not in [label.get("name", "").lower() for label in issue.get("labels") or [] if isinstance(label, dict)]:
+        if LABEL not in _labels(issue):
             raise GitHubError(None, f"{repo}#{issue.get('number')} was created without the {LABEL} label; give the token permission to set it")
         return "created", issue
     if issue["state"] == "open":
@@ -238,10 +245,12 @@ def _route_one(finding, repo, issues, labeled, today):
     if issue.get("state_reason") == "not_planned":
         return "not planned", issue
     number = issue["number"]
-    issue = _github("PATCH", f"/repos/{repo}/issues/{number}", {"state": "open"})
-    issues[repo][marker(finding)] = issue
+    # Comment first: if the reopen then fails, the rerun reopens it (and comments
+    # twice); the other order would leave an open issue that never gets the comment.
     comment = f"The trust-policy auditor reported this again on {today}, so the issue is reopened."
     _github("POST", f"/repos/{repo}/issues/{number}/comments", {"body": comment})
+    issue = _github("PATCH", f"/repos/{repo}/issues/{number}", {"state": "open"})
+    issues[repo][marker(finding)] = issue
     return "reopened", issue
 
 
@@ -301,15 +310,19 @@ def main(argv=None):
         scope = ": ".join(map(str, entry)) if isinstance(entry, list) else entry
         print(f"warning: not scanned: {scope}. Its findings are missing from this run; their issues are left as they are.", file=sys.stderr)
 
-    counts = route(response["findings"], owners, args.default_repo, args.dry_run)
+    try:
+        counts = route(response["findings"], owners, args.default_repo, args.dry_run)
+    except GitHubError as exc:
+        print(f"error: GitHub API call failed, run stopped: {exc}", file=sys.stderr)
+        return 1
     if not args.dry_run:
         summary = f"{len(response['findings'])} finding(s): {counts['created']} created, {counts['reopened']} reopened, {counts['exists']} already open"
         if counts["not planned"]:
             summary += f", {counts['not planned']} closed as not planned"
-        if counts["failed"]:
-            summary += f", {counts['failed']} failed"
+        if counts["failed"] or counts["skipped"]:
+            summary += f", {counts['failed']} failed, {counts['skipped']} skipped after a failure"
         print(summary)
-    return 1 if counts["failed"] else 0
+    return 1 if counts["failed"] or counts["skipped"] else 0
 
 
 if __name__ == "__main__":

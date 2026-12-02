@@ -204,6 +204,9 @@ Limits:
   one decides: it is reopened, or left closed if not planned. Take the label off a duplicate when you close it.
 - Keep the first line of the issue body; without it the next run opens a
   new issue.
+- Redirects are refused, so a renamed or transferred owner repository
+  fails with `301` until the owners map (or `--default-repo`) names its
+  new location. A token GitHub rejects (`401`) stops the run at once.
 
 [docs/FINDING-TO-FIX.md](../../docs/FINDING-TO-FIX.md) walks one finding
 through routing, fix, verification and evidence, and says which of those

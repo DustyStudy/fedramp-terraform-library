@@ -217,7 +217,9 @@ failed.
 the same fingerprint and the label, the router uses the open one. When
 both are closed it reopens the one GitHub lists first, which is the
 newer one: the duplicate. Before the fix closes the original, take the
-label off the duplicate so that only the original can be reopened, and
+label off the duplicate so that only the original can be reopened
+(closing the duplicate as "not planned" is not enough: the newer issue
+decides, so it would keep the original closed), and
 the count above goes back to `1`:
 
 ```sh
@@ -794,8 +796,10 @@ The limits of this evidence:
   that rewords a finding's detail gives it a new fingerprint. The one
   duplicate this run produced came from neither; it came from the
   lagging label filter, which is fixed.
-- **Closure tracking.** The router never closes anything, has no
-  accepted-risk state, and assigns no person and no due date.
+- **Closure tracking.** The router never closes anything and assigns
+  no person and no due date. Since v4.2.0 an issue closed as "not
+  planned" stays closed, which is the accepted-risk state; this run did
+  not use it, and it has not run against the real API.
 - **More than one finding.** The audit reported six LOW findings. This
   follows one of them to a work item, and its fix also covers the same
   repository's plan role. The other four have no work item and no fix
