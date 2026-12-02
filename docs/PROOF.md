@@ -18,7 +18,7 @@ request.
 | Check | Result |
 |---|---|
 | `terraform test` (24 modules and 4 root stacks with a `tests/` directory, fresh clone of the v4.2.0 candidate, 2026-12-01, Terraform 1.16.6) | 254 runs, 254 passed |
-| pytest (module Lambdas and `route_findings.py`, same run) | 474 passed |
+| pytest (module Lambdas and `route_findings.py`, local run of 2026-12-02 for v4.2.1) | 478 passed |
 | Provider allowlist guard (`tests/python/test_provider_sources.py`, added 2026-09-30) | 45 `required_providers` declarations checked, all allowlisted; 4 guard self-tests passed |
 | `terraform validate` | 24 of 24 modules and 14 of 14 roots under `moderate/`, `high/` and `examples/` valid |
 | Checkov (`--framework terraform`, CI run of 2026-10-10 at `57a1db4`) | 992 passed, 0 failed, 235 skipped |
