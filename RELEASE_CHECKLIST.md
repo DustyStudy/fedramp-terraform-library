@@ -33,7 +33,7 @@ external change), N/A.
 | 11 | Release PR: CHANGELOG `[4.2.0]` section, README `?ref=v4.2.0`, README test summary | PASS | `release.yml`'s awk extracts 81 lines (Upgrade notes, Added, Fixed) for 4.2.0 |
 | 12 | Full CI green on the release PR head | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817: all 13 checks pass. Docs-only commits after `6b2e9e8` rerun CI before merge |
 | 13 | Live checks of changed behaviour | PASS (partial, see notes) | `iam-access-control`: read-only `iam:SimulateCustomPolicy` (partition `aws`, us-east-1) of the boundary statements: `GetQueryResults`/`StartQuery` allowed on `/aws/lambda/*`, implicit deny on a CloudTrail log group and on another account; actual service enforcement of a log-group-scoped `GetQueryResults` was shown live in v4.1.0 (`docs/LIVE-PROOF.md`). `route_findings.py`: create, label and replay ran live on 2026-11-30 (`docs/FINDING-TO-FIX.md`); the review fixes (not-planned, failure isolation, redirect refusal, 401 stop) are covered by mocks and a real local HTTP server only, not by the GitHub API |
-| 14 | Tag `v4.2.0` and `release.yml` publishes attested assets | BLOCKED | Needs owner approval to merge PR #115 and tag |
+| 14 | Tag `v4.2.0` and `release.yml` publishes attested assets | PASS | Owner approved 2026-12-02. #115 squash-merged as `eedd372` (tree identical to the CI-tested head `dd4826f`); annotated tag `v4.2.0` on `eedd372`; release run 46897578215 succeeded; immutable release published 2026-12-02 14:00 UTC with `fedramp-terraform-library-4.2.0.tar.gz`, `SHA256SUMS`, `sbom.spdx.json`; `gh release verify v4.2.0` verified the attestations. The CHANGELOG section is dated 2026-12-01 (candidate cut), one day before publication; immutable notes, left as is |
 
 ## Decisions
 
@@ -75,7 +75,6 @@ None. Only read-only calls: `sts:GetCallerIdentity` and
 
 ## Next step
 
-Owner: approve merging PR #115 (squash) and tag `v4.2.0` on the merge
-commit; `release.yml` publishes. Optional before that: a live
-`route_findings.py` run against a private repository for the not-planned
-and reopen paths.
+None for this release: v4.2.0 is published. Still not shown live: the
+`route_findings.py` not-planned and reopen paths against the real GitHub
+API (covered by mocks only).
