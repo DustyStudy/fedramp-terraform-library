@@ -67,7 +67,7 @@ anything else.
 | Step | What | Status |
 |---|---|---|
 | 1 | Audit the live trust and pick the finding | **Done live** (2026-11-30, read-only AWS): 10 roles, 6 LOW, 1 MEDIUM over-report, 3 clean |
-| 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment **done in CI** only (`tests/python/test_route_findings.py`) |
+| 2 | Route the finding to its owner and replay | Create, label and replay **done live** (2026-11-30); two bugs found and fixed on the way. Reopen and comment, "not planned", a rejected token and a renamed repository **done live** in a live check on 2026-12-02 in a throwaway private repository; it found a third bug (below), fixed in v4.2.1 |
 | 3 | Narrow fix, approved by a second person | Fix pull request **approved and merged** (2026-12-01); the approver is an owner-controlled second account, **not independent**. Work item **closed** through it. Ruleset on `main` **added after the merge** (2026-12-01); on test pull requests it **refused** an unapproved merge, **allowed** the merge once the second account approved, and **refused** it again after that approval was dismissed. A new push **dismissed** a fresh approval and blocked the merge (stale-approval check). Independent second operator **pending** |
 | 4 | Apply, and the rollback | Apply **done live**: subject template set (2026-12-01 00:28Z), `0 to add, 2 to change, 0 to destroy`, and a CI run on `main` succeeded afterwards. A pull-request run (2026-12-01) got plan-role credentials too |
 | 5 | Verify in AWS | **Done live** (read-only AWS): both roles hold the pinned `sub`, and a re-audit with [#105](https://github.com/DustyStudy/fedramp-terraform-library/pull/105) rates both clean. Another workflow file on `main` was **denied** both roles (2026-12-01). Pull requests then lost AWS and secrets: an edited workflow on a pull request got **no secret, neither role, and no `billing` job** (2026-12-01) |
@@ -229,8 +229,17 @@ gh api -X DELETE "repos/$REPO/issues/<duplicate number>/labels/trust-policy-find
 Whether that has been done is not recorded here; it is an open item in
 the [record](#record).
 
-Not run live: reopening a closed issue and commenting on it. Step 5 says
-how to see that once on purpose.
+**A third bug, found on 2026-12-02.** The fix in step 4 assumed the
+unfiltered list is immediate. In a live check on 2026-12-02 in a throwaway private repository, a replay straight after the
+first run filed a duplicate again: the unfiltered list left out the new
+issue for 7 to 9 seconds in two probes, while fetching the issue by
+number returned it, with its label, at once. The router now also
+fetches, by number, the issues created after the newest one listed.
+With that fix, the same check printed `exists` on two immediate
+replays; reopened an issue closed as completed, with its comment; left
+an issue closed as "not planned" closed on two runs; stopped with `401`
+on a bad token; and refused the `301` of a renamed repository. The step
+5 at Nov 30 above passed only because the list happened to be quick.
 
 Two things this live run can't show, because there is only one owner
 repository so far. With `--default-repo` set to the same repository, as
@@ -641,11 +650,10 @@ the fix reopens issue `N` and comments that the finding was reported
 again. That is the intended behaviour when a fix is reverted or never
 took effect, and it is wrong when the input is stale. It is still one
 work item, provided the duplicate from step 2 has lost its label. So
-after a fix, route only fresh auditor output. Reopening has not run
-against real GitHub. To see it once on purpose, replay the old file,
-expect `reopened OWNER/REPO#N`, and close the issue again by hand with a
-comment that the reopen came from a stale file. CI covers it either way
-(`test_closed_issue_is_reopened_not_duplicated`).
+after a fix, route only fresh auditor output. Reopening and its comment
+ran live in a live check on 2026-12-02 in a throwaway private repository; a replay of the old file prints
+`reopened OWNER/REPO#N`, and the issue then has to be closed again by
+hand with a comment that the reopen came from a stale file.
 
 ## 6. Signed evidence (done live, with limits)
 
@@ -799,7 +807,7 @@ The limits of this evidence:
 - **Closure tracking.** The router never closes anything and assigns
   no person and no due date. Since v4.2.0 an issue closed as "not
   planned" stays closed, which is the accepted-risk state; this run did
-  not use it, and it has not run against the real API.
+  not use it. It ran live in a live check on 2026-12-02 in a throwaway private repository.
 - **More than one finding.** The audit reported six LOW findings. This
   follows one of them to a work item, and its fix also covers the same
   repository's plan role. The other four have no work item and no fix

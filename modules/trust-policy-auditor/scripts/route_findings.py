@@ -129,34 +129,55 @@ def _labels(issue):
 def existing_issues(repo):
     """{marker: issue} for every issue with the label in repo, open or closed.
 
-    Lists every issue and checks the label here. In a live run the `labels`
-    filter of this endpoint returned nothing for some seconds after an issue
-    was created, so a replay one second later filed it twice; the unfiltered
-    list returned the new issue, with its label, immediately. Search is
-    indexed with a delay too."""
+    Lists every issue and checks the label here, then fetches by number the
+    issues created after the newest one listed. Live, the listing (with or
+    without its `labels` filter) left out a new issue for up to 9 seconds,
+    so a replay straight after a run filed it twice; fetching an issue by
+    number returned it, with its label, at once. Search is indexed with a
+    delay too."""
     # shortcut: lists every issue in the owner repo, so cost grows with the repo's issue count; switch to a stored fingerprint->issue map if that gets slow
-    found = {}
+    listed = []
     page = 1
     while True:
         path = f"/repos/{repo}/issues?state=all&per_page={PER_PAGE}&page={page}"
         batch = _github("GET", path)
         if not isinstance(batch, list) or not all(isinstance(issue, dict) for issue in batch):
             raise GitHubError(None, f"GET {path}: the response is not a list of issues")
-        for issue in batch:
-            if "pull_request" in issue:  # the issues API lists pull requests too
-                continue
-            # Anyone who can open an issue can write a marker; only people with
-            # triage rights can set the label.
-            if LABEL not in _labels(issue):
-                continue
-            # Only the first line counts as the marker: the rest of the body
-            # quotes the finding, whose text comes from the trust policy.
-            first_line = (issue.get("body") or "").split("\n", 1)[0].strip()
-            if first_line not in found or issue.get("state") == "open":
-                found[first_line] = issue
+        listed += batch
         if len(batch) < PER_PAGE:
-            return found
+            break
         page += 1
+    # shortcut: assumes the listing lags only at its newest end; an older issue missing while a newer one is listed is not found
+    unlisted = []
+    number = max((i["number"] for i in listed if isinstance(i.get("number"), int)), default=0) + 1
+    while True:
+        try:
+            issue = _github("GET", f"/repos/{repo}/issues/{number}")
+        except GitHubError as exc:
+            if exc.status == 404:  # no issue or pull request has this number yet
+                break
+            if exc.status not in (301, 410):  # transferred or deleted: a gap, keep going
+                raise
+        else:
+            if not isinstance(issue, dict):
+                raise GitHubError(None, f"GET /repos/{repo}/issues/{number}: the response is not an issue")
+            unlisted.insert(0, issue)  # newest first, like the listing
+        number += 1
+
+    found = {}
+    for issue in unlisted + listed:
+        if "pull_request" in issue:  # the issues API lists pull requests too
+            continue
+        # Anyone who can open an issue can write a marker; only people with
+        # triage rights can set the label.
+        if LABEL not in _labels(issue):
+            continue
+        # Only the first line counts as the marker: the rest of the body
+        # quotes the finding, whose text comes from the trust policy.
+        first_line = (issue.get("body") or "").split("\n", 1)[0].strip()
+        if first_line not in found or issue.get("state") == "open":
+            found[first_line] = issue
+    return found
 
 
 def ensure_label(repo):
