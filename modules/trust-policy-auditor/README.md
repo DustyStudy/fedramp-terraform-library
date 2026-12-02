@@ -157,9 +157,10 @@ file order wins, and anything unmatched goes to `--default-repo`:
 
 - Each finding gets a fingerprint (a hash of its check, account, resource
   and detail), stored in a hidden comment on the first line of the issue
-  body. An open issue with that fingerprint is left alone, a closed one is
-  reopened with a comment, and only a finding with no issue gets a new
-  one. Running it again on the same file creates nothing.
+  body. An open issue with that fingerprint is left alone, one closed as
+  completed is reopened with a comment, one closed as not planned stays
+  closed, and only a finding with no issue gets a new one. Running it
+  again on the same file creates nothing.
 - Existing issues are found by listing every issue in the owner
   repository and keeping those that carry the `trust-policy-finding`
   label. The list endpoint's `labels` filter and search are not used: in
@@ -169,15 +170,20 @@ file order wins, and anything unmatched goes to `--default-repo`:
   therefore grows with the number of issues in the owner repository.
 - The label is created on first use. Only an issue that carries it
   counts, because anyone who can open an issue can write a fingerprint
-  into it, and only people with triage rights can set a label.
+  into it, and only people with triage rights can set a label. A new
+  issue that comes back without the label is reported as a failure,
+  because the next run could not find it and would file it again.
 - It never closes an issue. Accounts the Lambda could not scan report
   nothing, so closing what is missing would close real work; they are
   printed as a warning. Close an issue from the pull request that fixes
   it (`Closes #N`).
 - `--dry-run` prints where each finding would go and makes no network
-  calls. Exit codes: 0 done, 1 a GitHub call failed (what succeeded is
-  printed first, and a rerun continues), 2 unusable input or arguments.
-  `GITHUB_API_URL` overrides the API base and must be `https`.
+  calls. Exit codes: 0 done, 1 a GitHub call failed (the rest of that
+  repository's findings are skipped, other repositories are still
+  handled, and a rerun picks up what was missed), 2 unusable input or
+  arguments. `GITHUB_API_URL` overrides the API base and must be
+  `https`. Redirects are refused, so the token is only ever sent to that
+  base.
 
 Limits:
 
@@ -186,14 +192,16 @@ Limits:
   with `--dry-run` first, or filter the file with `jq`.
 - The fingerprint includes the detail text, so an auditor release that
   rewords a finding opens a second issue for it.
-- There is no accepted-risk state. An issue closed while the auditor
-  still reports the finding is reopened on the next run.
+- To accept a risk, close the issue as "not planned"; it stays closed
+  while the auditor keeps reporting the finding. An issue closed as
+  completed while the auditor still reports the finding is reopened on
+  the next run.
 - The script believes the file it is given. Replaying an old response
   after a fix reopens the issue.
 - Nothing stops two runs at the same moment from both creating an issue.
   Run it from one place.
 - If two closed issues carry the same fingerprint and the label, the newer
-  one is reopened. Take the label off a duplicate when you close it.
+  one decides: it is reopened, or left closed if not planned. Take the label off a duplicate when you close it.
 - Keep the first line of the issue body; without it the next run opens a
   new issue.
 

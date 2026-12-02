@@ -7,8 +7,9 @@ The auditor's SNS summary names no owner and keeps no state: the same
 finding arrives every day and nobody is assigned. This reads the Lambda's
 response (the file `aws lambda invoke` writes), picks each finding's owner
 repository from a map of resource globs, and keeps exactly one issue per
-finding there: created when new, left alone when open, reopened when
-closed. Running it again on the same file changes nothing.
+finding there: created when new, left alone when open or closed as not
+planned, reopened when closed as completed. Running it again on the same
+file changes nothing.
 
 It never closes an issue. A run that could not reach an account reports
 nothing for it, so closing whatever is missing would close real work. The
@@ -25,9 +26,9 @@ Env vars:
                     repository (not needed with --dry-run)
   GITHUB_API_URL  - API base (default https://api.github.com)
 
-Exit codes: 0 done; 1 a GitHub call failed (what succeeded is printed
-first, and a rerun picks up where it stopped); 2 the input or arguments
-can't be used.
+Exit codes: 0 done; 1 a GitHub call failed (the rest of that repository's
+findings are skipped, other repositories are still handled, and a rerun
+picks up what was missed); 2 the input or arguments can't be used.
 """
 
 import argparse
@@ -77,6 +78,16 @@ def owner_repo(resource, owners, default_repo):
     return next((repo for glob, repo in owners.items() if fnmatch.fnmatchcase(resource, glob)), default_repo)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # urllib copies the Authorization header to any redirect target, other
+    # hosts and plain http included, so a 30x is an error here instead.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _api_base():
     return os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 
@@ -97,7 +108,7 @@ def _github(method, path, body=None):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        with _OPENER.open(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
         try:
@@ -122,7 +133,10 @@ def existing_issues(repo):
     found = {}
     page = 1
     while True:
-        batch = _github("GET", f"/repos/{repo}/issues?state=all&per_page={PER_PAGE}&page={page}")
+        path = f"/repos/{repo}/issues?state=all&per_page={PER_PAGE}&page={page}"
+        batch = _github("GET", path)
+        if not isinstance(batch, list) or not all(isinstance(issue, dict) for issue in batch):
+            raise GitHubError(None, f"GET {path}: the response is not a list of issues")
         for issue in batch:
             if "pull_request" in issue:  # the issues API lists pull requests too
                 continue
@@ -165,7 +179,8 @@ def _body(finding, today):
         f"```text\n{quoted}\n```\n\n"
         f"First seen: {today} (the day this issue was opened).\n\n"
         'Close this from the pull request that fixes it ("Closes #N"). If the auditor reports '
-        "the finding again after that, this issue is reopened; a second one is never opened.\n"
+        "the finding again after that, this issue is reopened; a second one is never opened. "
+        'To accept the risk instead, close it as "not planned": it then stays closed.\n'
     )
 
 
@@ -174,6 +189,7 @@ def route(findings, owners, default_repo, dry_run=False):
     today = datetime.now(UTC).date().isoformat()
     issues = {}  # owner repo -> existing_issues(), filled on first use
     labeled = set()
+    failed = set()  # repos that had a failed call; their later findings are skipped
     counts = Counter()
     for finding in findings:
         repo = owner_repo(finding["resource"], owners, default_repo)
@@ -181,28 +197,52 @@ def route(findings, owners, default_repo, dry_run=False):
         if dry_run:
             print(f"would file in {repo}, unless it already has an issue for it: {what}")
             continue
-        if repo not in issues:
-            issues[repo] = existing_issues(repo)
-        issue = issues[repo].get(marker(finding))
-        if issue is None:
-            if repo not in labeled:
-                ensure_label(repo)
-                labeled.add(repo)
-            title = f"[{finding['severity']}] {finding['check']}: {finding['resource']}"[:256]
-            issue = _github("POST", f"/repos/{repo}/issues", {"title": title, "body": _body(finding, today), "labels": [LABEL]})
-            action = "created"
-        elif issue["state"] == "open":
-            action = "exists"
-        else:
-            number = issue["number"]
-            issue = _github("PATCH", f"/repos/{repo}/issues/{number}", {"state": "open"})
-            comment = f"The trust-policy auditor reported this again on {today}, so the issue is reopened."
-            _github("POST", f"/repos/{repo}/issues/{number}/comments", {"body": comment})
-            action = "reopened"
-        issues[repo][marker(finding)] = issue  # a repeat later in the same file finds it
+        if repo in failed:
+            counts["failed"] += 1
+            print(f"skipped {repo}, an earlier call to it failed: {what}")
+            continue
+        # One repo that is archived, has Issues off or is out of the token's
+        # reach must not stop the findings of every other repo.
+        try:
+            action, issue = _route_one(finding, repo, issues, labeled, today)
+        except GitHubError as exc:
+            failed.add(repo)
+            counts["failed"] += 1
+            print(f"error: GitHub API call failed for {repo}: {exc}", file=sys.stderr)
+            continue
         counts[action] += 1
         print(f"{action} {repo}#{issue['number']}: {what}")
     return counts
+
+
+def _route_one(finding, repo, issues, labeled, today):
+    """(action, issue) for one finding whose owner is repo."""
+    if repo not in issues:
+        issues[repo] = existing_issues(repo)
+    issue = issues[repo].get(marker(finding))
+    if issue is None:
+        if repo not in labeled:
+            ensure_label(repo)
+            labeled.add(repo)
+        title = f"[{finding['severity']}] {finding['check']}: {finding['resource']}"[:256]
+        issue = _github("POST", f"/repos/{repo}/issues", {"title": title, "body": _body(finding, today), "labels": [LABEL]})
+        issues[repo][marker(finding)] = issue  # a repeat later in the same file finds it
+        # An issue without the label is invisible to the next run, which would file it again.
+        if LABEL not in [label.get("name", "").lower() for label in issue.get("labels") or [] if isinstance(label, dict)]:
+            raise GitHubError(None, f"{repo}#{issue.get('number')} was created without the {LABEL} label; give the token permission to set it")
+        return "created", issue
+    if issue["state"] == "open":
+        return "exists", issue
+    # Closed as not planned is a decision (risk accepted, false positive): reopening
+    # it every day would only teach people to remove the label.
+    if issue.get("state_reason") == "not_planned":
+        return "not planned", issue
+    number = issue["number"]
+    issue = _github("PATCH", f"/repos/{repo}/issues/{number}", {"state": "open"})
+    issues[repo][marker(finding)] = issue
+    comment = f"The trust-policy auditor reported this again on {today}, so the issue is reopened."
+    _github("POST", f"/repos/{repo}/issues/{number}/comments", {"body": comment})
+    return "reopened", issue
 
 
 def _repo(value):
@@ -261,14 +301,15 @@ def main(argv=None):
         scope = ": ".join(map(str, entry)) if isinstance(entry, list) else entry
         print(f"warning: not scanned: {scope}. Its findings are missing from this run; their issues are left as they are.", file=sys.stderr)
 
-    try:
-        counts = route(response["findings"], owners, args.default_repo, args.dry_run)
-    except GitHubError as exc:
-        print(f"error: GitHub API call failed: {exc}", file=sys.stderr)
-        return 1
+    counts = route(response["findings"], owners, args.default_repo, args.dry_run)
     if not args.dry_run:
-        print(f"{len(response['findings'])} finding(s): {counts['created']} created, {counts['reopened']} reopened, {counts['exists']} already open")
-    return 0
+        summary = f"{len(response['findings'])} finding(s): {counts['created']} created, {counts['reopened']} reopened, {counts['exists']} already open"
+        if counts["not planned"]:
+            summary += f", {counts['not planned']} closed as not planned"
+        if counts["failed"]:
+            summary += f", {counts['failed']} failed"
+        print(summary)
+    return 1 if counts["failed"] else 0
 
 
 if __name__ == "__main__":

@@ -53,6 +53,15 @@ FedRAMP expects.
   was stopped before apply because its plan held a second change.
 
 ### Fixed
+- `trust-policy-auditor` `route_findings.py`, found in the v4.2.0 release
+  review: an issue closed as "not planned" is left closed instead of being
+  reopened on every run, so a risk can be accepted; a repository that fails
+  (archived, Issues off, out of the token's reach) no longer stops the
+  findings of every other repository, and the run still exits 1; redirects
+  are refused, because urllib forwarded the token to any redirect target,
+  including other hosts and plain http; an issue GitHub creates without the
+  label, and an issue listing that is not a list of issues, are reported as
+  failures instead of causing a duplicate next run or a traceback.
 - `trust-policy-auditor`: a GitHub `sub` whose only wildcard is the pull
   request number of a pinned workflow
   (`...:pull_request:job_workflow_ref:OWNER/REPO/PATH@refs/pull/*/merge`) is no
