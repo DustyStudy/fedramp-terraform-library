@@ -20,20 +20,20 @@ external change), N/A.
 
 | # | Criterion | Status | Evidence / blocker |
 |---|-----------|--------|--------------------|
-| 1 | `terraform fmt -check -recursive` passes | OPEN | |
-| 2 | TFLint (`--minimum-failure-severity=warning`) passes | OPEN | CI only (tflint blocked locally) |
-| 3 | Module README tables match terraform-docs | OPEN | CI only |
-| 4 | Every module and root validates; `terraform test` passes at floor and latest versions | OPEN | |
-| 5 | Committed root lock files complete | OPEN | |
-| 6 | Lambda/script unit tests and ruff pass | OPEN | |
-| 7 | SQL role audit passes on PostgreSQL 16 | OPEN | CI only |
-| 8 | Security Scan (gitleaks, Checkov, Trivy, zizmor) and CodeQL pass; no open code-scanning, Dependabot or secret-scanning alerts | OPEN | |
-| 9 | Independent security review of the release diff: no open blocker or should-fix | OPEN | |
-| 10 | Docs consistent: CHANGELOG, module READMEs, links, `?ref=` pins | OPEN | |
-| 11 | Release PR: CHANGELOG `[4.2.0]` section, README `?ref=v4.2.0`, README test summary | OPEN | |
-| 12 | Full CI green on the release PR head | OPEN | |
-| 13 | Live checks of changed behaviour | OPEN | |
-| 14 | Tag `v4.2.0` and `release.yml` publishes attested assets | BLOCKED | Needs owner approval to merge and tag |
+| 1 | `terraform fmt -check -recursive` passes | PASS | Fresh clone of `6b2e9e8`, 2026-12-01, and CI |
+| 2 | TFLint (`--minimum-failure-severity=warning`) passes | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817 (not run locally) |
+| 3 | Module README tables match terraform-docs | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817 |
+| 4 | Every module and root validates; `terraform test` passes at floor and latest versions | PASS | Fresh clone of `6b2e9e8`, TF 1.16.6: `terraform validate` 39/39 directories; `terraform test` 254 runs, 254 passed, 28 directories. CI: floor (TF 1.12.0, AWS 6.0.0) and latest (TF 1.17.2) legs pass |
+| 5 | Committed root lock files complete | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817. Local init also writes an untracked `high/account-baseline/tests/legacy/.terraform.lock.hcl` (not a root, not checked by CI); pre-existing, not in scope |
+| 6 | Lambda/script unit tests and ruff pass | PASS | Fresh clone of `6b2e9e8`: pytest 474 passed (465 at baseline + 9 new regression tests; boto3 and GitHub mocked), `ruff check` clean; CI pytest + ruff pass |
+| 7 | SQL role audit passes on PostgreSQL 16 | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817 |
+| 8 | Security Scan (gitleaks, Checkov, Trivy, zizmor) and CodeQL pass; no open code-scanning, Dependabot or secret-scanning alerts | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817; alert APIs returned 0 open for all three, 2026-12-01 |
+| 9 | Independent security review of the release diff: no open blocker or should-fix | PASS | Two Opus reviews (v4.1.0..main, then the fix commit 211ea7a). 0 blockers; findings R1-R12 below fixed or accepted. Wildcard-sub relaxation: no bypass found (counterexamples run). Workflow changes are a SHA-pinned harden-runner bump; no `permissions:` change |
+| 10 | Docs consistent: CHANGELOG, module READMEs, links, `?ref=` pins | PASS | `trust-policy-auditor` README and `docs/FINDING-TO-FIX.md` updated for not-planned, redirects, exit codes; no `v4.1.0` pins left outside history and proof |
+| 11 | Release PR: CHANGELOG `[4.2.0]` section, README `?ref=v4.2.0`, README test summary | PASS | `release.yml`'s awk extracts 81 lines (Upgrade notes, Added, Fixed) for 4.2.0 |
+| 12 | Full CI green on the release PR head | PASS | PR DustyStudy/fedramp-terraform-library#115 at `6b2e9e8`: pipeline 46805805870, Security Scan 46805806105, CodeQL 46805805817: all 13 checks pass. Docs-only commits after `6b2e9e8` rerun CI before merge |
+| 13 | Live checks of changed behaviour | PASS (partial, see notes) | `iam-access-control`: read-only `iam:SimulateCustomPolicy` (partition `aws`, us-east-1) of the boundary statements: `GetQueryResults`/`StartQuery` allowed on `/aws/lambda/*`, implicit deny on a CloudTrail log group and on another account; actual service enforcement of a log-group-scoped `GetQueryResults` was shown live in v4.1.0 (`docs/LIVE-PROOF.md`). `route_findings.py`: create, label and replay ran live on 2026-11-30 (`docs/FINDING-TO-FIX.md`); the review fixes (not-planned, failure isolation, redirect refusal, 401 stop) are covered by mocks and a real local HTTP server only, not by the GitHub API |
+| 14 | Tag `v4.2.0` and `release.yml` publishes attested assets | BLOCKED | Needs owner approval to merge PR #115 and tag |
 
 ## Decisions
 
@@ -53,12 +53,29 @@ external change), N/A.
 | R5 | same | nit | Fixed 211ea7a | A created issue without the label (GitHub drops it silently) caused a duplicate next run; now a failure. Test `test_an_issue_created_without_the_label_is_an_error` |
 | R6 | same | nit | Accepted | Changing the owners map leaves the old issue open in the old repo and files a new one. Globs come from a trusted file; not changed |
 | R7 | same | nit | Fixed 211ea7a | `_only_pr_number_is_wild` docstring overstated what `*` can vary. Review ran counterexample subs and found no bypass |
+| R8 | Review of 211ea7a | should-fix | Fixed 9e1ef19 | PATCH-then-comment: a failed comment left an open issue that a rerun never commented on. Comment now goes first; test `test_a_failed_reopen_still_gets_its_comment_and_is_reopened_on_rerun` |
+| R9 | same | should-fix (docs) | Fixed 9e1ef19 | `FINDING-TO-FIX.md` still said there is no accepted-risk state, and did not say a not-planned duplicate blocks the original |
+| R10 | same | should-fix (docs) | Fixed 9e1ef19 | Refusing redirects makes a renamed owner repo fail with 301; README now says to update the owners map |
+| R11 | same | nit | Fixed 9e1ef19 | A 401 tried every repo; malformed labels in a listing crashed the run; `failed` mixed failures and skips. Tests `test_a_rejected_token_stops_the_run_at_the_first_repo`, `test_an_issue_with_odd_labels_in_the_listing_is_skipped_not_a_crash` |
+| R12 | same | nit | Accepted | A token that cannot set the label still produces one unlabeled issue per run per repo until fixed; the run now fails loudly and names the issue. `state_reason: duplicate` is reopened like completed (documented duplicate handling applies) |
 | E1 | Baseline | tooling | Accepted | `requirements-dev.txt` is compiled for Linux; `pip install --require-hashes` fails on Windows (`colorama`). CI is Linux; the local run used the same hashes plus pinned `colorama==0.4.6` |
+
+## Mocked or local-only checks
+
+- pytest mocks boto3 and the GitHub API (`tests/python`); the redirect test
+  uses a real HTTP server on 127.0.0.1.
+- `terraform test` plans against the real AWS provider with dummy credentials.
+- The IAM boundary was checked with the policy simulator, not by a principal
+  calling CloudWatch Logs.
 
 ## AWS resources created for this run
 
-None.
+None. Only read-only calls: `sts:GetCallerIdentity` and
+`iam:SimulateCustomPolicy`.
 
 ## Next step
 
-Run the baseline and the security review.
+Owner: approve merging PR #115 (squash) and tag `v4.2.0` on the merge
+commit; `release.yml` publishes. Optional before that: a live
+`route_findings.py` run against a private repository for the not-planned
+and reopen paths.
