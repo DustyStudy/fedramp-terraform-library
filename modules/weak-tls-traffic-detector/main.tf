@@ -23,7 +23,7 @@ locals {
   cloudtrail_log_group_arn = "${local.logs_arn}:${var.cloudtrail_log_group_name}"
 
   # Each prefix in front of AWSLogs/, normalised to "" or "<prefix>/".
-  elb_log_roots = [for p in var.elb_log_prefixes : trimspace(trim(p, "/")) == "" ? "" : "${trim(p, "/")}/"]
+  elb_log_roots = [for p in var.elb_log_prefixes : trim(p, "/") == "" ? "" : "${trim(p, "/")}/"]
   elb_log_paths = [
     for root in local.elb_log_roots : "${root}AWSLogs/${local.account}/elasticloadbalancing/${local.region}/"
   ]

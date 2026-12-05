@@ -58,7 +58,10 @@ NLB_TLS13_NO_KEX = (
         ("TLSv1", "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA", "secp256r1", "FAIL"),
         ("TLSv1.2", "AES256-GCM-SHA384", "-", "FAIL"),  # RSA key exchange
         ("TLSv1.2", "TLS_RSA_WITH_AES_256_GCM_SHA384", "-", "FAIL"),
-        ("TLSv1.2", "DHE-RSA-AES256-GCM-SHA384", "ffdhe3072", "FAIL"),
+        ("TLSv1.2", "DHE-RSA-AES256-GCM-SHA384", "ffdhe3072", "WARN"),  # agreed: DH 3072+ is CNSA 1.0
+        ("TLSv1.2", "DHE-RSA-AES256-GCM-SHA384", "-", "FAIL"),  # DH size not recorded
+        ("TLSv1.2", "DHE-RSA-AES256-GCM-SHA384", "ffdhe2048", "FAIL"),
+        ("TLSv1.3", "TLS_AES_256_GCM_SHA384", "ffdhe4096", "WARN"),
         ("TLSv1.2", "ECDHE-ECDSA-AES256-SHA384", "secp384r1", "FAIL"),  # CBC
         ("-", "-", "-", None),
     ],
@@ -72,7 +75,8 @@ def test_grade(load_lambda, version, cipher, kex, expected):
 def test_ml_kem_768_pass_says_it_is_not_cnsa_2(load_lambda):
     fn = load_lambda(LAMBDA)
     assert "not CNSA 2.0" in fn.grade("TLSv1.3", "TLS_AES_256_GCM_SHA384", "X25519MLKEM768")[1][0]
-    assert "not CNSA 2.0" not in fn.grade("TLSv1.3", "TLS_AES_256_GCM_SHA384", "SecP384r1MLKEM1024")[1][0]
+    assert "not CNSA 2.0" in fn.grade("TLSv1.3", "TLS_AES_256_GCM_SHA384", "SecP384r1MLKEM1024")[1][0]  # hybrid
+    assert "not CNSA 2.0" not in fn.grade("TLSv1.3", "TLS_AES_256_GCM_SHA384", "MLKEM1024")[1][0]
 
 
 def test_parse_lines(load_lambda):
@@ -97,6 +101,21 @@ def test_parse_lines(load_lambda):
     old = "2023-10-04T17:05:15.514108Z 203.0.113.1 36280 443 TLSv1.2 ECDHE-RSA-AES128-GCM-SHA256 4.036 - - - Success TID_x"
     assert fn.parse_elb_line(old)[5] == "-"
     assert fn.parse_elb_line("garbage") is None
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        '"CN=a\\"',  # trailing backslash
+        '"CN=a\\" X25519MLKEM768 app/fake/1 "b"',  # quote injection
+        '"CN=a" - - Success TID_z X25519MLKEM768 app/fake/1 "x"',
+    ],
+)
+def test_crafted_client_subject_cannot_pick_the_key_exchange(load_lambda, subject):
+    fn = load_lambda(LAMBDA)
+    line = ALB_P256.replace('"CN=client,O=Example Corp,C=US"', subject)
+    parsed = fn.parse_elb_line(line)
+    assert parsed is None or (parsed[5] == "secp256r1" and parsed[0] == "app/web/50dc6c495c0c9188")
 
 
 def _rows(rows):
@@ -170,6 +189,7 @@ def test_cloudtrail_rows_become_graded_findings(make_fn):
     # The query never asks for post-quantum rows, and its window is QUERY_WINDOW_HOURS.
     kwargs = fn.logs.start_query.call_args.kwargs
     assert "not like /MLKEM/" in kwargs["queryString"]
+    assert "coalesce(userIdentity.sessionContext.sessionIssuer.arn, userIdentity.arn" in kwargs["queryString"]
     assert kwargs["endTime"] - kwargs["startTime"] == 25 * 3600
 
 
@@ -197,6 +217,7 @@ def test_elb_logs_are_graded_and_pq_is_not_reported(make_fn):
     body = json.loads(fn.lambda_handler({}, CONTEXT)["body"])
 
     assert body["grades"] == {"FAIL": 2, "WARN": 2, "PASS": 0}
+    assert body["elb_objects_read"] == 2 and body["elb_lines_unparsed"] == 0
     by_kex = {(f["ProductFields"]["tlsVersion"], f["ProductFields"]["keyExchange"]): f for f in _findings(fn)}
     p256 = by_kex[("TLSv1.2", "secp256r1")]
     assert p256["Compliance"]["Status"] == "FAILED"
@@ -214,6 +235,20 @@ def test_elb_logs_are_graded_and_pq_is_not_reported(make_fn):
     assert by_kex[("tlsv10", "secp256r1")]["LastObservedAt"] == "2027-01-15T07:04:00Z"
     read = [c.kwargs["Key"] for c in fn.s3.get_object.call_args_list]
     assert not any("_app." in k and "conn_log_" not in k for k in read)
+
+
+def test_no_elb_objects_is_reported(make_fn):
+    fn = make_fn(ELB_LOG_BUCKET="elb-logs", ELB_LOG_PREFIXES='["wrong"]')
+    body = json.loads(fn.lambda_handler({}, CONTEXT)["body"])
+    assert body["elb_objects_read"] == 0
+
+
+def test_unparsed_lines_are_counted(make_fn):
+    bad = "2027-01-15T07:00:00Z 'bad' line"
+    objects = {f"{DAY}conn_log_1.log.gz": "\n".join([ALB_P256, bad, ""])}
+    fn = make_fn(objects=objects, ELB_LOG_BUCKET="elb-logs")
+    body = json.loads(fn.lambda_handler({}, CONTEXT)["body"])
+    assert body["elb_lines_unparsed"] == 1 and body["grades"]["FAIL"] == 1
 
 
 def test_too_many_elb_objects_fails_the_run(make_fn):

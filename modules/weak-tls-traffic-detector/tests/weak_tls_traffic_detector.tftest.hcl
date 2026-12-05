@@ -332,6 +332,17 @@ run "log_group_arn_or_pattern_is_rejected" {
   expect_failures = [var.cloudtrail_log_group_name]
 }
 
+run "whitespace_prefix_is_rejected" {
+  command = plan
+
+  variables {
+    elb_log_bucket   = "org-elb-logs"
+    elb_log_prefixes = [" "]
+  }
+
+  expect_failures = [var.elb_log_prefixes]
+}
+
 run "bucket_arn_is_rejected" {
   command = plan
 

@@ -51,8 +51,9 @@ When a log records the key exchange group, the group decides:
 | WARN | CNSA 1.0 classical: `secp384r1`/`secp521r1` with an AEAD suite, or TLS 1.3/1.2 where the log did not record the group | Severity LOW, compliance WARNING |
 | FAIL | TLS below 1.2; `x25519`, `secp256r1` or weaker groups (even on TLS 1.3); finite-field DHE; RSA key exchange; CBC or SHA-1 suites | Severity HIGH, compliance FAILED |
 
-A PASS with ML-KEM-768 is commercial post-quantum, not CNSA 2.0, which
-needs ML-KEM-1024. A WARN also notes a suite that is not AES-256 with
+A PASS with a hybrid group, or with ML-KEM-768, is commercial
+post-quantum, not CNSA 2.0, which needs pure ML-KEM-1024 (the ALB CNSA2
+interop policies). A WARN also notes a suite that is not AES-256 with
 SHA-384. The same group names are in the shared PQC allow list used by
 the Prowler and Wiz static checks.
 
@@ -62,8 +63,9 @@ An EventBridge rule (default: daily) invokes the Lambda, which looks back
 `query_window_hours` (default 25, so daily windows overlap by an hour):
 
 1. **CloudTrail.** One Logs Insights query over the CloudTrail log group
-   groups records with `tlsDetails` by principal, TLS version, cipher and
-   key exchange, with the last user agent and service. Rows with an
+   groups records with `tlsDetails` by principal (the role for assumed-role
+   sessions), TLS version, cipher and key exchange, with the last session,
+   user agent and service. Rows with an
    ML-KEM group are left out of the query to keep it small.
 2. **ELB logs**, only with `elb_log_bucket`: the Lambda lists
    `<prefix>/AWSLogs/<account>/elasticloadbalancing/<region>/yyyy/mm/dd/`
@@ -122,7 +124,9 @@ With `enabled = false` everything is created but the EventBridge rule is
    one ALB connection log. The exact spelling of group names in ELB logs
    is not documented: the module compares names lower-case and treats
    any name containing `mlkem` as post-quantum. An unknown name is
-   reported as WARN "not recognized", not dropped.
+   reported as WARN "not recognized", not dropped. The run result shows
+   `elb_objects_read` (0 means a wrong prefix or logging is off) and
+   `elb_lines_unparsed`.
 4. **Invoke it by hand** once and read the findings in Security Hub.
 5. Set `enabled = true` and apply.
 
@@ -205,8 +209,8 @@ load balancer logs being generated rather than providing them.
   grade fixture log lines for each grade. The Logs Insights query and the
   ELB parsing have not been run against live logs from this repository;
   step 3 above is where you confirm them.
-- Findings for traffic that stops are not resolved by the module. They
-  stop being updated (`UpdatedAt`, `LastObservedAt`), and Security Hub
+- Findings for traffic that stops are not resolved by the module, and
+  each run re-imports `CreatedAt` as the run time. They stop being updated (`UpdatedAt`, `LastObservedAt`), and Security Hub
   deletes findings not updated for 90 days. Filter on `UpdatedAt` to see
   current traffic.
 - ELB logs are read in the Lambda, one object at a time. Load balancers

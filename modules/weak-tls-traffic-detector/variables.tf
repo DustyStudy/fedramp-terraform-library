@@ -77,8 +77,8 @@ variable "elb_log_prefixes" {
   default     = [""]
 
   validation {
-    condition     = length(var.elb_log_prefixes) >= 1 && alltrue([for p in var.elb_log_prefixes : !strcontains(p, "*") && !strcontains(p, "AWSLogs")])
-    error_message = "elb_log_prefixes needs at least one entry, each without \"*\" and without the AWSLogs/ part, which the module adds."
+    condition     = length(var.elb_log_prefixes) >= 1 && alltrue([for p in var.elb_log_prefixes : !strcontains(p, "*") && !strcontains(p, "AWSLogs") && !can(regex("\\s", p))])
+    error_message = "elb_log_prefixes needs at least one entry, each without \"*\", whitespace or the AWSLogs/ part, which the module adds."
   }
 }
 

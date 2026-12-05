@@ -45,7 +45,6 @@ import json
 import logging
 import os
 import re
-import shlex
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -74,10 +73,12 @@ SAMPLE_CLIENTS = 5
 CLOUDTRAIL_QUERY = (
     'fields coalesce(tlsDetails.keyExchange, "-") as kex,'
     ' coalesce(tlsDetails.cipherSuite, "-") as cipher,'
-    ' coalesce(userIdentity.arn, "-") as principal'
+    # The role, not each session of it: session names differ per instance
+    # and would multiply rows and findings.
+    ' coalesce(userIdentity.sessionContext.sessionIssuer.arn, userIdentity.arn, "-") as principal'
     " | filter ispresent(tlsDetails.tlsVersion) and kex not like /MLKEM/"
     " | stats count(*) as calls, min(@timestamp) as first_seen, max(@timestamp) as last_seen,"
-    " latest(userAgent) as agent, latest(eventSource) as service"
+    " latest(userAgent) as agent, latest(eventSource) as service, latest(userIdentity.arn) as session"
     " by principal, tlsDetails.tlsVersion, cipher, kex"
 )
 
@@ -89,6 +90,16 @@ OLD_VERSIONS = {"sslv2", "sslv3", "tlsv1", "tlsv10", "tlsv11"}
 # and IANA TLS_RSA_* mean static RSA key exchange.
 RSA_KEX = re.compile(r"^(TLS_RSA_|AES|DES|RC4|CAMELLIA|SEED|IDEA|NULL)")
 FFDHE = re.compile(r"^(DHE-|EDH-|TLS_DHE_)")
+# ALB connection log: timestamp client_ip client_port listener_port
+# tls_protocol tls_cipher latency subject validity serial status trace_id
+# [tls_keyexchange elb ip_address ...]. The subject is "-" or a quoted
+# string with backslash escapes; the status and trace ID anchor the rest,
+# so a crafted subject cannot shift tls_keyexchange.
+ALB_LINE = re.compile(
+    r"^(?P<time>\d{4}-\d\d-\d\dT\S+) (?P<client>\S+) \S+ \S+ (?P<version>\S+) (?P<cipher>\S+) \S+ "
+    r'(?:"(?:[^"\\]|\\.)*"|[^"\s]\S*) \S+ \S+ (?:Success|Failed:\S+|-) TID_\S+'
+    r"(?: (?P<kex>\S+))?(?: (?P<elb>(?:app|net|gwy)/\S+))?(?: |$)"
+)
 
 
 def _absent(value):
@@ -114,14 +125,16 @@ def grade(tls_version, cipher, key_exchange):
     if version != "tlsv13" and suite:
         if RSA_KEX.match(suite):
             fail.append(f"{cipher} uses RSA key exchange (no forward secrecy)")
-        elif FFDHE.match(suite):
-            fail.append(f"{cipher} uses finite-field DHE, which is deprecated")
+        elif FFDHE.match(suite) and group not in CNSA1_GROUPS:
+            fail.append(f"{cipher} uses finite-field DHE with no 3072-bit or larger group recorded")
         if not any(mode in suite for mode in ("GCM", "CHACHA", "CCM")):
             fail.append(f"{cipher} is a CBC or SHA-1 suite")
 
     if "mlkem" in group:
         if not fail:
-            note = "" if "1024" in group else " (ML-KEM-768: commercial PQ, not CNSA 2.0, which needs ML-KEM-1024)"
+            # CNSA 2.0 needs pure ML-KEM-1024; the ALB CNSA2 policies use no hybrid groups.
+            pure_1024 = re.sub(r"[^a-z0-9]", "", group) == "mlkem1024"
+            note = "" if pure_1024 else " (commercial PQ, not CNSA 2.0, which needs pure ML-KEM-1024)"
             return "PASS", [f"{key_exchange} is post-quantum key exchange{note}"]
     elif group in WEAK_GROUPS:
         fail.append(f"{key_exchange} key exchange is P-256 strength or weaker")
@@ -187,7 +200,7 @@ def cloudtrail_observations(start, end):
             "count": int(row.get("calls", 0)),
             "first_seen": _utc(row.get("first_seen")),
             "last_seen": _utc(row.get("last_seen")),
-            "detail": f"Last user agent: {row.get('agent', '-')}; last service: {row.get('service', '-')}",
+            "detail": f"Last session: {row.get('session', '-')}; last user agent: {row.get('agent', '-')}; last service: {row.get('service', '-')}",
         }
         for row in rows
     ]
@@ -198,9 +211,9 @@ def cloudtrail_observations(start, end):
 
 def parse_elb_line(line):
     """(load balancer id, client ip, time, version, cipher, kex) from an
-    ALB connection log or NLB access log line, or None for other lines.
-    Fields after the ones read may be quoted (certificate subjects), so
-    the ALB line is split shell-style."""
+    ALB connection log or NLB access log line, or None for a line that
+    does not parse. Only field 8 of an ALB line (the client certificate
+    subject, which the client controls) may be quoted or hold spaces."""
     if line.startswith("tls "):
         # NLB v3: type version time elb listener client dest conn_time hs_time
         # received sent alert cert_arn cert_serial cipher protocol keyexchange ...
@@ -209,18 +222,13 @@ def parse_elb_line(line):
             return None
         kex = fields[16] if len(fields) > 16 else "-"
         return fields[3], fields[5].rsplit(":", 1)[0], fields[2], fields[15], fields[14], kex
-    try:
-        fields = shlex.split(line)
-    except ValueError:
+    # shortcut: ALB's escaping of quotes inside the subject is undocumented,
+    # so a line with a quote inside it is not trusted and counts as unparsed.
+    match = ALB_LINE.match(line) if line.count('"') <= 2 else None
+    if not match:
         return None
-    # ALB connection log: timestamp client_ip client_port listener_port
-    # tls_protocol tls_cipher latency subject validity serial status trace_id
-    # tls_keyexchange elb ip_address
-    if len(fields) < 12 or not re.match(r"^\d{4}-\d\d-\d\dT", fields[0]):
-        return None
-    kex = fields[12] if len(fields) > 12 else "-"
-    elb = fields[13] if len(fields) > 13 else "-"
-    return elb, fields[1], fields[0], fields[4], fields[5], kex
+    seen, client, version, cipher, kex, elb = match.group("time", "client", "version", "cipher", "kex", "elb")
+    return elb or "-", client, seen, version, cipher, kex or "-"
 
 
 def _elb_keys(account, region, start, end):
@@ -230,7 +238,7 @@ def _elb_keys(account, region, start, end):
     day = start.date()
     while day <= end.date():
         for root in ELB_LOG_PREFIXES:
-            root = f"{root.strip('/')}/" if root.strip("/") else ""
+            root = f"{root.strip('/')}/" if root.strip("/") else ""  # same as elb_log_roots in main.tf
             prefix = f"{root}AWSLogs/{account}/elasticloadbalancing/{region}/{day:%Y/%m/%d}/"
             for page in s3.get_paginator("list_objects_v2").paginate(Bucket=ELB_LOG_BUCKET, Prefix=prefix):
                 for obj in page.get("Contents", []):
@@ -250,14 +258,16 @@ def elb_observations(account, region, start, end):
             f"{len(keys)} ELB log objects in the window, over max_elb_log_objects ({MAX_ELB_LOG_OBJECTS}). "
             "Shorten query_window_hours or raise the limit."
         )
-    groups = {}
+    groups, unparsed = {}, 0
     for key in keys:
         body = s3.get_object(Bucket=ELB_LOG_BUCKET, Key=key)["Body"].read()
         text = gzip.decompress(body).decode("utf-8", "replace") if key.endswith(".gz") else body.decode("utf-8", "replace")
         source = "alb-connection-log" if key.rsplit("/", 1)[-1].startswith("conn_log_") else "nlb-access-log"
         for line in text.splitlines():
-            parsed = parse_elb_line(line.strip())
+            line = line.strip()
+            parsed = parse_elb_line(line) if line else None
             if not parsed:
+                unparsed += bool(line)
                 continue
             elb, client, seen, version, cipher, kex = parsed
             verdict = grade(version, cipher, kex)
@@ -272,7 +282,12 @@ def elb_observations(account, region, start, end):
                 g["clients"].add(client)
             g["first_seen"] = min(g["first_seen"], seen)
             g["last_seen"] = max(g["last_seen"], seen)
-    return [
+    if not keys:
+        logger.warning("ELB_LOG_BUCKET is set but no ALB connection or NLB access logs were found in the window")
+    if unparsed:
+        logger.warning("%d ELB log line(s) did not parse and were not graded", unparsed)
+    stats = {"elb_objects_read": len(keys), "elb_lines_unparsed": unparsed}
+    return stats, [
         {
             "source": source,
             "subject": elb,
@@ -357,8 +372,10 @@ def lambda_handler(event, context):
     now = end.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
     observations = cloudtrail_observations(int(start.timestamp()), int(end.timestamp()))
+    elb_stats = {}
     if ELB_LOG_BUCKET:
-        observations += elb_observations(account, region, start, end)
+        elb_stats, elb_obs = elb_observations(account, region, start, end)
+        observations += elb_obs
 
     findings, counts = [], {"FAIL": 0, "WARN": 0, "PASS": 0}
     for obs in observations:
@@ -370,4 +387,4 @@ def lambda_handler(event, context):
             findings.append(to_finding(obs, verdict, partition, account, region, now))
     _import(findings)
     logger.info("Imported %d finding(s): %s", len(findings), counts)
-    return {"statusCode": 200, "body": json.dumps({"finding_count": len(findings), "grades": counts})}
+    return {"statusCode": 200, "body": json.dumps({"finding_count": len(findings), "grades": counts, **elb_stats})}
