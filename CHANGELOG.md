@@ -12,6 +12,18 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Added
+- `weak-tls-traffic-detector`: new module, off by default. For NSA CSA
+  PP-26-4956 action 6 (live traffic detection of weak, legacy
+  cryptography). A daily Lambda grades the TLS version, cipher and key
+  exchange group recorded in CloudTrail `tlsDetails` and, optionally, in
+  ALB connection logs and NLB access logs. WARN and FAIL connections are
+  imported into Security Hub as ASFF findings with stable IDs. ML-KEM
+  key exchange passes. CNSA 1.0 classical groups (P-384, P-521) and logs
+  without a recorded group are WARN. TLS below 1.2, P-256 or X25519
+  (even on TLS 1.3), finite-field DHE, RSA key exchange and CBC or SHA-1
+  suites are FAIL.
+
 ## [4.2.1] - 2026-12-02
 
 Fixes a duplicate-issue bug in `trust-policy-auditor`'s
