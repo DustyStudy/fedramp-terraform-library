@@ -29,6 +29,19 @@ module "guardduty_org" {
   matching `aws_guardduty_organization_configuration_feature` that turns
   it on for member accounts. `additional_features` adds RDS login events
   and Lambda network logs by default; Runtime Monitoring is not offered.
+- `protection_features` picks which of the three paid protections are on.
+  Dropping one only removes it from state, and GuardDuty turns some on by
+  itself for a new detector, so list protections you want off in
+  `disabled_features`: they are set `DISABLED` on the detector and `NONE`
+  for members. A low-cost org sets `protection_features` and
+  `additional_features` to `[]` and lists all six in `disabled_features`.
+- `disabled_features` changes this detector and auto-enable for members.
+  It does not turn protections off in member accounts that already have
+  them: update those members' detectors (GuardDuty console or
+  `UpdateMemberDetectors`), and turn off legacy EKS Runtime Monitoring
+  separately where it was deployed.
+- `enable_findings_notifications = false` drops the EventBridge rule, SNS
+  topic and its CMK; findings are still in GuardDuty and Security Hub.
 - Which members get the protections follows
   `auto_enable_organization_members` (`NEW`, `ALL` or `NONE`). Earlier
   releases always used `NEW`, so `ALL` gave existing members a detector
@@ -51,12 +64,15 @@ module "guardduty_org" {
 | auto_enable | Deprecated: AWS provider v6 removed the auto_enable argument. Use auto_enable_organization_members instead. Kept so existing callers still plan; false must be paired with auto_enable_organization_members = "NONE". | `bool` | `true` | no |
 | auto_enable_organization_features | Which member accounts get each protection (S3, EKS audit logs, EBS malware scanning and additional_features): ALL, NEW or NONE. null (the default) follows auto_enable_organization_members. Before this variable existed the module always used NEW, so with members set to ALL existing accounts got a detector but no protections; set "NEW" to keep that. | `string` | `null` | no |
 | auto_enable_organization_members | GuardDuty auto-enablement for member accounts: NEW (accounts that join later; matches the old auto_enable = true behavior), ALL (existing members too), or NONE. | `string` | `"NEW"` | no |
+| disabled_features | GuardDuty protections to turn off explicitly: status DISABLED on this detector and auto-enable NONE for member accounts. GuardDuty turns some protections on by itself for a new detector, so a low-cost org lists every paid protection it does not want here, for example all of S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS and RUNTIME_MONITORING (with protection_features and additional_features set to []). Must not overlap the enabled features. Drop any feature the region rejects. | `set(string)` | `[]` | no |
+| enable_findings_notifications | Create the Medium+ findings path: an EventBridge rule, an SNS topic and the customer-managed KMS key that encrypts it (the key bills monthly). Set false when findings are read in GuardDuty or Security Hub only. Turning it off on an existing deployment deletes them; the key goes into its 30-day deletion window. | `bool` | `true` | no |
 | finding_publishing_frequency | How often GuardDuty publishes findings to CloudWatch Events. | `string` | `"FIFTEEN_MINUTES"` | no |
+| protection_features | Paid GuardDuty protections to turn on, for this account and (per auto_enable_organization_features) member accounts: S3_DATA_EVENTS (S3 Protection), EKS_AUDIT_LOGS (EKS audit log monitoring) and EBS_MALWARE_PROTECTION (EBS malware scanning). The default turns all three on, as before. Removing one later only drops it from Terraform state; to turn it off, list it in disabled_features. | `set(string)` | ```[ "S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION" ]``` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
 | detector_id | GuardDuty detector ID |
-| findings_topic_arn | SNS topic receiving Medium+ severity findings — subscribe your incident response team or SOAR pipeline (see moderate/incident-response/ for IR automation modules). |
+| findings_topic_arn | SNS topic receiving Medium+ severity findings — subscribe your incident response team or SOAR pipeline (see moderate/incident-response/ for IR automation modules). null when enable_findings_notifications is false. |
 <!-- END_TF_DOCS -->

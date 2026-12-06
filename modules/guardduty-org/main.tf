@@ -14,7 +14,11 @@
 #   FedRAMP 20x: KSI-CNA-EIS (automated security assessment/enforcement), KSI-INR-RPI (pattern review feeding incident response)
 
 locals {
-  features = setunion(["S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION"], var.additional_features)
+  # Feature name => detector status. Unlisted features are left unmanaged.
+  features = merge(
+    { for f in setunion(var.protection_features, var.additional_features) : f => "ENABLED" },
+    { for f in var.disabled_features : f => "DISABLED" },
+  )
 }
 
 resource "aws_guardduty_detector" "this" {
@@ -27,7 +31,14 @@ resource "aws_guardduty_detector_feature" "this" {
 
   detector_id = aws_guardduty_detector.this.id
   name        = each.key
-  status      = "ENABLED"
+  status      = each.value
+
+  lifecycle {
+    precondition {
+      condition     = length(setintersection(setunion(var.protection_features, var.additional_features), var.disabled_features)) == 0
+      error_message = "A GuardDuty feature can't be both enabled (protection_features or additional_features) and in disabled_features."
+    }
+  }
 }
 
 resource "aws_guardduty_organization_configuration" "this" {
@@ -49,8 +60,9 @@ resource "aws_guardduty_organization_configuration_feature" "this" {
   detector_id = aws_guardduty_detector.this.id
   name        = each.key
   # Follows the member setting unless overridden, so "ALL" gives existing
-  # members the protections along with the detector.
-  auto_enable = coalesce(var.auto_enable_organization_features, var.auto_enable_organization_members)
+  # members the protections along with the detector. Disabled features are
+  # never auto-enabled for members.
+  auto_enable = each.value == "DISABLED" ? "NONE" : coalesce(var.auto_enable_organization_features, var.auto_enable_organization_members)
 
   depends_on = [aws_guardduty_organization_configuration.this]
 }
@@ -64,6 +76,8 @@ data "aws_partition" "current" {}
 # allow the service to use it. A customer-managed key whose policy trusts
 # the publishing service is required for the notification path to work.
 data "aws_iam_policy_document" "guardduty_findings_kms" {
+  count = var.enable_findings_notifications ? 1 : 0
+
   #checkov:skip=CKV_AWS_109:KMS administrative operations require root account wildcard
   #checkov:skip=CKV_AWS_111:KMS key management requires write access for key admins
   #checkov:skip=CKV_AWS_356:KMS key policies require wildcard resource within the key definition itself
@@ -97,18 +111,24 @@ data "aws_iam_policy_document" "guardduty_findings_kms" {
 }
 
 resource "aws_kms_key" "guardduty_findings" {
+  count = var.enable_findings_notifications ? 1 : 0
+
   description             = "KMS key for the GuardDuty findings SNS topic"
   deletion_window_in_days = 30
   enable_key_rotation     = true
-  policy                  = data.aws_iam_policy_document.guardduty_findings_kms.json
+  policy                  = data.aws_iam_policy_document.guardduty_findings_kms[0].json
 }
 
 resource "aws_sns_topic" "guardduty_findings" {
+  count = var.enable_findings_notifications ? 1 : 0
+
   name              = "guardduty-findings-medium-plus"
-  kms_master_key_id = aws_kms_key.guardduty_findings.arn
+  kms_master_key_id = aws_kms_key.guardduty_findings[0].arn
 }
 
 data "aws_iam_policy_document" "guardduty_findings_topic" {
+  count = var.enable_findings_notifications ? 1 : 0
+
   statement {
     effect  = "Allow"
     actions = ["sns:Publish"]
@@ -116,23 +136,27 @@ data "aws_iam_policy_document" "guardduty_findings_topic" {
       type        = "Service"
       identifiers = ["events.amazonaws.com"]
     }
-    resources = [aws_sns_topic.guardduty_findings.arn]
+    resources = [aws_sns_topic.guardduty_findings[0].arn]
 
     # Only this module's rule may publish (confused-deputy guard).
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [aws_cloudwatch_event_rule.guardduty_findings.arn]
+      values   = [aws_cloudwatch_event_rule.guardduty_findings[0].arn]
     }
   }
 }
 
 resource "aws_sns_topic_policy" "guardduty_findings" {
-  arn    = aws_sns_topic.guardduty_findings.arn
-  policy = data.aws_iam_policy_document.guardduty_findings_topic.json
+  count = var.enable_findings_notifications ? 1 : 0
+
+  arn    = aws_sns_topic.guardduty_findings[0].arn
+  policy = data.aws_iam_policy_document.guardduty_findings_topic[0].json
 }
 
 resource "aws_cloudwatch_event_rule" "guardduty_findings" {
+  count = var.enable_findings_notifications ? 1 : 0
+
   name        = "guardduty-findings-to-sns"
   description = "Route GuardDuty findings of Medium severity or higher for alerting/incident response."
 
@@ -146,7 +170,8 @@ resource "aws_cloudwatch_event_rule" "guardduty_findings" {
 }
 
 resource "aws_cloudwatch_event_target" "guardduty_findings" {
-  rule = aws_cloudwatch_event_rule.guardduty_findings.name
-  arn  = aws_sns_topic.guardduty_findings.arn
-}
+  count = var.enable_findings_notifications ? 1 : 0
 
+  rule = aws_cloudwatch_event_rule.guardduty_findings[0].name
+  arn  = aws_sns_topic.guardduty_findings[0].arn
+}

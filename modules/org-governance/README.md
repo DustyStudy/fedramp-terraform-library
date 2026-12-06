@@ -63,6 +63,12 @@ module "org_governance" {
   `internet_gateway_exempt_principal_arns` to that account's network
   deployer role so it can build the central egress gateway; scope the ARN
   to the network account ID, not `*`.
+- `iam_user_exempt_principal_arns` exempts principals (`ArnNotLike`, so
+  wildcards work) from `DenyLocalIAMUsersAndAccessKeys`, for example the
+  pipeline role that manages a break-glass user. Empty denies everyone.
+- AWS GovCloud organizations offer neither the AI services opt-out nor the
+  Backup policy type. Set `enable_ai_opt_out_policy = false` and
+  `enable_backup_policy = false` there; the perimeter SCP is still created.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
@@ -74,6 +80,9 @@ module "org_governance" {
 | backup_retention_days | Number of days to retain backups (and cross-region copies). FedRAMP assigns no CP-9 retention value: set this from your own contingency plan. AWS requires deletion at least 90 days after the day-30 cold-storage move. | `number` | `365` | no |
 | backup_vault_name | Name of the AWS Backup vault the policy writes to. The vault must exist in every member account and every region in backup_regions before backups run: deploy modules/account-baseline (create_backup_vault = true, the default) per account and region, or create it another way. | `string` | `"FedRAMPComplianceVault"` | no |
 | copy_destination_region | Optional region to copy every backup to (same vault name, same member account). Empty string disables cross-region copies. The destination vault must exist in that region in every member account. | `string` | `""` | no |
+| enable_ai_opt_out_policy | Create and attach the AI services opt-out policy. Set false where the organization can't enable the AISERVICES_OPT_OUT_POLICY type (AWS GovCloud organizations don't offer it). Turning it off on an existing deployment deletes the policy. | `bool` | `true` | no |
+| enable_backup_policy | Create and attach the centralized AWS Backup policy. Set false where the organization can't enable the BACKUP_POLICY type (AWS GovCloud organizations don't offer it) or backups are managed per account. Turning it off on an existing deployment deletes the policy. | `bool` | `true` | no |
+| iam_user_exempt_principal_arns | Principal ARNs exempt from the IAM user and access key deny, for example a pipeline role that must create a break-glass user. Wildcards are allowed (matched with ArnNotLike). Empty (the default) denies everyone in the target OUs and accounts. Each entry must be an IAM role or user ARN pattern with a role or user name, never a bare "*". | `list(string)` | `[]` | no |
 | internet_gateway_exempt_principal_arns | Principal ARNs exempt from the internet gateway deny, so the network/egress account can build the central egress gateway. Wildcards are allowed (matched with ArnNotLike). Empty (the default) denies everyone in the target OUs and accounts. Scope each ARN to the network account: a wildcard account ID exempts that role name in every target account. | `list(string)` | `[]` | no |
 | target_ou_or_account_ids | List of OUs or Account IDs to attach these policies to | `list(string)` | `[]` | no |
 
@@ -81,7 +90,7 @@ module "org_governance" {
 
 | Name | Description |
 | ---- | ----------- |
-| ai_opt_out_policy_id | ID of the AI Opt-Out Policy |
-| backup_policy_id | ID of the Centralized Backup Policy |
+| ai_opt_out_policy_id | ID of the AI Opt-Out Policy, or null when enable_ai_opt_out_policy is false |
+| backup_policy_id | ID of the Centralized Backup Policy, or null when enable_backup_policy is false |
 | workload_perimeter_policy_id | ID of the workload perimeter SCP |
 <!-- END_TF_DOCS -->

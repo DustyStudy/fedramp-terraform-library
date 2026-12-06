@@ -72,3 +72,90 @@ variable "retention_days" {
     error_message = "retention_days must be greater than 90: objects move to Standard-IA at day 90 and S3 rejects an expiration that is not later than the transition."
   }
 }
+
+variable "existing_bucket_name" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    Name of an existing S3 bucket (for example a central log-archive bucket
+    in another account) for Config delivery. The module then creates no
+    Config bucket and no access log bucket. That bucket's policy must let
+    config.amazonaws.com (or this account's recorder role) run
+    s3:GetBucketAcl, s3:ListBucket and s3:PutObject under
+    [s3_key_prefix/]AWSLogs/<account>/Config/ and deny non-TLS requests.
+    null (the default) creates the buckets. Don't set config_bucket_name
+    with it.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
+  EOT
+
+  validation {
+    condition     = var.existing_bucket_name == null || can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.existing_bucket_name))
+    error_message = "existing_bucket_name must be a valid S3 bucket name without dots (S3 FIPS endpoints are virtual-hosted and do not support dotted bucket names)."
+  }
+
+  validation {
+    condition     = var.existing_bucket_name == null || var.config_bucket_name == ""
+    error_message = "Set existing_bucket_name or config_bucket_name, not both."
+  }
+}
+
+variable "s3_key_prefix" {
+  type        = string
+  default     = null
+  description = "Prefix Config writes under in the bucket, for example \"config\" in a shared log-archive bucket. null (the default) writes at the bucket root."
+
+  validation {
+    condition     = var.s3_key_prefix == null || (can(regex("^[^/].*[^/]$|^[^/]$", var.s3_key_prefix)) && !can(regex("[*?]", var.s3_key_prefix)))
+    error_message = "s3_key_prefix must not start or end with a slash or contain * or ? (it is used in IAM and bucket policy ARNs)."
+  }
+}
+
+variable "existing_kms_key_arn" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    ARN of an existing customer-managed KMS key (key/..., not an alias) for
+    Config delivery. The module then creates no key. Its key policy must let
+    config.amazonaws.com (or this account's recorder role) use it for
+    kms:GenerateDataKey and kms:Decrypt. null (the default) creates a
+    rotating CMK.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
+  EOT
+
+  validation {
+    condition     = var.existing_kms_key_arn == null || can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/.+$", var.existing_kms_key_arn))
+    error_message = "existing_kms_key_arn must be a KMS key ARN (arn:<partition>:kms:<region>:<account>:key/<id>), not an alias."
+  }
+}
+
+variable "recording_frequency" {
+  type        = string
+  default     = null
+  description = "How often the recorder records changes: CONTINUOUS (every change) or DAILY (one configuration item per changed resource per day; cheaper for low-change accounts). null (the default) leaves the recording mode as it is, which is CONTINUOUS for a new recorder."
+
+  validation {
+    condition     = var.recording_frequency == null ? true : contains(["CONTINUOUS", "DAILY"], var.recording_frequency)
+    error_message = "recording_frequency must be CONTINUOUS, DAILY or null."
+  }
+}
+
+variable "excluded_resource_types" {
+  type        = list(string)
+  default     = []
+  description = <<-EOT
+    Resource types the recorder skips, for example high-churn types such as
+    AWS::Config::ResourceCompliance and AWS::EC2::NetworkInterface. Empty
+    (the default) records every supported type. With exclusions,
+    include_global_resource_types is ignored and global types (IAM) are
+    recorded in every region unless excluded too: list them in all but one
+    region.
+  EOT
+}

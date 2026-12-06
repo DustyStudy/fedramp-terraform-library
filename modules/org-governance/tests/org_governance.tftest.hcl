@@ -73,7 +73,7 @@ run "policy_types_and_attachments" {
   command = plan
 
   assert {
-    condition     = aws_organizations_policy.workload_perimeter.type == "SERVICE_CONTROL_POLICY" && aws_organizations_policy.ai_opt_out.type == "AISERVICES_OPT_OUT_POLICY" && aws_organizations_policy.backup_policy.type == "BACKUP_POLICY"
+    condition     = aws_organizations_policy.workload_perimeter.type == "SERVICE_CONTROL_POLICY" && aws_organizations_policy.ai_opt_out[0].type == "AISERVICES_OPT_OUT_POLICY" && aws_organizations_policy.backup_policy[0].type == "BACKUP_POLICY"
     error_message = "Each policy must have the right Organizations policy type."
   }
 
@@ -91,7 +91,7 @@ run "policy_types_and_attachments" {
   }
 
   assert {
-    condition     = jsondecode(aws_organizations_policy.ai_opt_out.content).services.default.opt_out_policy["@@assign"] == "optOut" && jsondecode(aws_organizations_policy.ai_opt_out.content).services.default.opt_out_policy["@@operators_allowed_for_child_policies"] == ["@@none"]
+    condition     = jsondecode(aws_organizations_policy.ai_opt_out[0].content).services.default.opt_out_policy["@@assign"] == "optOut" && jsondecode(aws_organizations_policy.ai_opt_out[0].content).services.default.opt_out_policy["@@operators_allowed_for_child_policies"] == ["@@none"]
     error_message = "AI services must be opted out, and child policies must not be able to opt back in."
   }
 }
@@ -100,22 +100,22 @@ run "backup_policy_without_copy" {
   command = plan
 
   assert {
-    condition     = jsondecode(aws_organizations_policy.backup_policy.content).plans.FedRAMPDailyBackupPlan.regions["@@assign"] == ["us-gov-west-1", "us-gov-east-1"]
+    condition     = jsondecode(aws_organizations_policy.backup_policy[0].content).plans.FedRAMPDailyBackupPlan.regions["@@assign"] == ["us-gov-west-1", "us-gov-east-1"]
     error_message = "The backup plan must run in backup_regions."
   }
 
   assert {
-    condition     = jsondecode(aws_organizations_policy.backup_policy.content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.lifecycle.delete_after_days["@@assign"] == 365
+    condition     = jsondecode(aws_organizations_policy.backup_policy[0].content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.lifecycle.delete_after_days["@@assign"] == 365
     error_message = "Backups must be kept backup_retention_days (default 365) (CP-9)."
   }
 
   assert {
-    condition     = !can(jsondecode(aws_organizations_policy.backup_policy.content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.copy_actions)
+    condition     = !can(jsondecode(aws_organizations_policy.backup_policy[0].content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.copy_actions)
     error_message = "No copy action may be added when copy_destination_region is empty."
   }
 
   assert {
-    condition     = jsondecode(aws_organizations_policy.backup_policy.content).plans.FedRAMPDailyBackupPlan.selections.tags.FedRAMPBackup.iam_role_arn["@@assign"] == "arn:aws-us-gov:iam::$account:role/service-role/AWSBackupDefaultServiceRole"
+    condition     = jsondecode(aws_organizations_policy.backup_policy[0].content).plans.FedRAMPDailyBackupPlan.selections.tags.FedRAMPBackup.iam_role_arn["@@assign"] == "arn:aws-us-gov:iam::$account:role/service-role/AWSBackupDefaultServiceRole"
     error_message = "The backup role ARN must be built from the current partition."
   }
 }
@@ -128,7 +128,7 @@ run "backup_policy_with_copy" {
   }
 
   assert {
-    condition = keys(jsondecode(aws_organizations_policy.backup_policy.content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.copy_actions) == [
+    condition = keys(jsondecode(aws_organizations_policy.backup_policy[0].content).plans.FedRAMPDailyBackupPlan.rules.DailyRule.copy_actions) == [
       "arn:aws-us-gov:backup:us-gov-east-1:$account:backup-vault:FedRAMPComplianceVault",
     ]
     error_message = "A cross-region copy must target the same vault name in copy_destination_region (CP-9, CP-6)."
@@ -194,5 +194,84 @@ run "wildcard_exemptions_use_arn_not_like" {
   assert {
     condition     = one([for s in jsondecode(data.aws_iam_policy_document.workload_perimeter_scp.json).Statement : s if s.Sid == "DenyDirectInternetGateways"]).Condition == { ArnNotLike = { "aws:PrincipalArn" = "arn:aws-us-gov:iam::210987654321:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_NetworkAdmin_*" } }
     error_message = "Exempt principals must be excluded from the internet gateway deny with ArnNotLike (SC-7)."
+  }
+}
+
+run "iam_user_deny_is_unconditional_by_default" {
+  command = plan
+
+  assert {
+    condition     = !can(one([for s in jsondecode(data.aws_iam_policy_document.workload_perimeter_scp.json).Statement : s if s.Sid == "DenyLocalIAMUsersAndAccessKeys"]).Condition)
+    error_message = "With no exempt principals, the IAM user deny must have no condition (IA-2)."
+  }
+}
+
+run "iam_user_deny_exemptions_use_arn_not_like" {
+  command = plan
+
+  variables {
+    iam_user_exempt_principal_arns = ["arn:aws-us-gov:iam::*:role/govcloud-org-deploy"]
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.workload_perimeter_scp.json).Statement : s if s.Sid == "DenyLocalIAMUsersAndAccessKeys"]).Condition == { ArnNotLike = { "aws:PrincipalArn" = "arn:aws-us-gov:iam::*:role/govcloud-org-deploy" } }
+    error_message = "Exempt principals must be excluded from the IAM user deny with ArnNotLike."
+  }
+}
+
+run "govcloud_org_skips_unsupported_policy_types" {
+  command = plan
+
+  variables {
+    enable_ai_opt_out_policy = false
+    enable_backup_policy     = false
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.ai_opt_out) == 0 && length(aws_organizations_policy_attachment.ai_opt_out_attachment) == 0
+    error_message = "enable_ai_opt_out_policy = false must create and attach no AI opt-out policy."
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.backup_policy) == 0 && length(aws_organizations_policy_attachment.backup_attachment) == 0
+    error_message = "enable_backup_policy = false must create and attach no backup policy."
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy_attachment.perimeter_attachment) == 2
+    error_message = "The perimeter SCP must still attach to every target."
+  }
+
+  assert {
+    condition     = output.ai_opt_out_policy_id == null && output.backup_policy_id == null
+    error_message = "Skipped policies must output null IDs."
+  }
+}
+
+run "rejects_universal_iam_user_exemption" {
+  command = plan
+
+  variables {
+    iam_user_exempt_principal_arns = ["*"]
+  }
+
+  expect_failures = [var.iam_user_exempt_principal_arns]
+}
+
+run "rejects_any_role_iam_user_exemption" {
+  command = plan
+
+  variables {
+    iam_user_exempt_principal_arns = ["arn:aws-us-gov:iam::*:role/*"]
+  }
+
+  expect_failures = [var.iam_user_exempt_principal_arns]
+}
+
+run "accepts_scoped_sso_role_wildcard_exemption" {
+  command = plan
+
+  variables {
+    iam_user_exempt_principal_arns = ["arn:aws-us-gov:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AccountAdmin_*"]
   }
 }

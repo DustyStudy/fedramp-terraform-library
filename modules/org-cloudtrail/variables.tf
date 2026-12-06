@@ -84,3 +84,84 @@ variable "log_s3_data_events" {
     separate trail.
   EOT
 }
+
+variable "existing_bucket_name" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    Name of an existing S3 bucket (for example a central log-archive bucket
+    in another account) to deliver the trail to. The module then creates no
+    trail bucket and no access log bucket. That bucket's policy must already
+    let cloudtrail.amazonaws.com run s3:GetBucketAcl and s3:PutObject for
+    this trail (pin aws:SourceArn) and deny non-TLS requests, and the bucket
+    must keep its own versioning, access logging and lifecycle rules. null
+    (the default) creates the buckets.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
+  EOT
+
+  validation {
+    condition     = var.existing_bucket_name == null || can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.existing_bucket_name))
+    error_message = "existing_bucket_name must be a valid S3 bucket name without dots (S3 FIPS endpoints are virtual-hosted and do not support dotted bucket names)."
+  }
+
+  validation {
+    condition     = var.existing_bucket_name == null || var.object_lock_retention_days == null
+    error_message = "object_lock_retention_days applies only to a bucket this module creates. Set Object Lock where the existing bucket is managed."
+  }
+}
+
+variable "existing_kms_key_arn" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    ARN of an existing customer-managed KMS key (key/..., not an alias) to
+    encrypt the trail, and the CloudWatch log group and SNS topic when those
+    are on. The module then creates no key. Its key policy must let
+    cloudtrail.amazonaws.com use it for this trail (aws:SourceArn), and the
+    regional CloudWatch Logs service when enable_cloudwatch_logs is true.
+    null (the default) creates a rotating CMK.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
+  EOT
+
+  validation {
+    condition     = var.existing_kms_key_arn == null || can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/.+$", var.existing_kms_key_arn))
+    error_message = "existing_kms_key_arn must be a KMS key ARN (arn:<partition>:kms:<region>:<account>:key/<id>), not an alias."
+  }
+}
+
+variable "s3_key_prefix" {
+  type        = string
+  default     = null
+  description = "Prefix CloudTrail writes under in the bucket, for example \"cloudtrail\" in a shared log-archive bucket. null (the default) writes at the bucket root."
+
+  validation {
+    condition     = var.s3_key_prefix == null ? true : length(var.s3_key_prefix) <= 200
+    error_message = "s3_key_prefix must be at most 200 characters (CloudTrail's limit)."
+  }
+}
+
+variable "enable_cloudwatch_logs" {
+  type        = bool
+  default     = true
+  description = <<-EOT
+    Also deliver the trail to a CloudWatch Logs group, with the IAM role
+    CloudTrail uses for it. This bills log ingestion and storage: set false
+    in a low-cost org that reviews logs from S3 only. Turning it off on an
+    existing deployment deletes the log group. moderate/logging-monitoring
+    needs this group.
+  EOT
+}
+
+variable "enable_sns_notifications" {
+  type        = bool
+  default     = true
+  description = "Create the SNS topic CloudTrail notifies on each log file delivery. Set false when nothing subscribes to it."
+}

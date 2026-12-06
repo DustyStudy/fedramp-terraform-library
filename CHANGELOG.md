@@ -23,6 +23,44 @@ FedRAMP expects.
   without a recorded group are WARN. TLS below 1.2, P-256 or X25519
   (even on TLS 1.3), finite-field DHE, RSA key exchange and CBC or SHA-1
   suites are FAIL.
+- Opt-out and bring-your-own inputs so a low-cost AWS GovCloud
+  organization can use the org modules instead of plain resources. Every
+  default keeps today's behavior, and resources that became optional keep
+  their state on upgrade (Terraform moves `x` to `x[0]` itself; checked
+  with a plan over state from 4.2.1).
+  - `org-governance`: `enable_ai_opt_out_policy` and `enable_backup_policy`
+    (GovCloud organizations offer neither policy type), and
+    `iam_user_exempt_principal_arns` for the IAM user and access key deny.
+  - `org-cloudtrail`: `existing_bucket_name`, `s3_key_prefix` and
+    `existing_kms_key_arn` deliver to a central log-archive bucket and key
+    instead of creating them; `enable_cloudwatch_logs` and
+    `enable_sns_notifications` make the log group (and its role) and the
+    SNS topic optional. New `sns_topic_arn` output. S3 data events were
+    already optional (`log_s3_data_events`).
+  - `guardduty-org`: `protection_features` picks the paid protections (S3,
+    EKS audit logs, EBS malware); `disabled_features` turns protections off
+    explicitly (detector `DISABLED`, members `NONE`);
+    `enable_findings_notifications` makes the EventBridge rule, SNS topic
+    and CMK optional.
+  - `security-hub-org`: `enable_default_standards` (false with
+    `enable_nist_800_53` subscribes NIST SP 800-53 Rev5 only; set it before
+    the first apply, since changing it replaces the hub) and
+    `organization_configuration_type` (`LOCAL` or `CENTRAL`; `CENTRAL`
+    turns member auto-enable off).
+  - `config-conformance-pack`: `existing_bucket_name`, `s3_key_prefix` and
+    `existing_kms_key_arn` for central delivery, `recording_frequency`
+    (`DAILY`; null by default, which leaves an existing recorder's mode
+    alone) and `excluded_resource_types`. New `kms_key_arn` output.
+  - Set the bring-your-own bucket and key inputs on new deployments. On an
+    existing one, Terraform deletes the bucket and key the module created,
+    and a key pending deletion can't decrypt old logs: move them out of
+    state first (`removed` with `destroy = false`).
+
+### Changed
+- Outputs of resources that are now optional return null when the
+  resource is off: `org-governance` `ai_opt_out_policy_id` and
+  `backup_policy_id`, `org-cloudtrail` `access_log_bucket_name` and
+  `log_group_name`, `guardduty-org` `findings_topic_arn`.
 
 ## [4.2.1] - 2026-12-02
 
