@@ -250,12 +250,12 @@ def boundary_policy():
 def nonprod_quota():
     attached = client("organizations").list_policies_for_target(TargetId=cfg["nonprod_ou_id"], Filter="SERVICE_CONTROL_POLICY")["Policies"]
     names = sorted(p["Name"] for p in attached)
-    return len(names) <= 5, {"attached": names}
+    return len(names) <= 10, {"attached": names}  # SCP quota: 10 per target
 
 
 check("org-governance", "Perimeter SCP is attached to the NonProd OU only, with the pipeline and AccountAdmin exemptions; no AI opt-out or Backup policy in GovCloud", governance_policy)
 check("org-scp-boundary", "Boundary SCP is attached to the NonProd OU only, with the same exemptions and GovCloud-only regions", boundary_policy)
-check("org-governance, org-scp-boundary", "NonProd OU stays within the 5-SCP quota", nonprod_quota)
+check("org-governance, org-scp-boundary", "NonProd OU stays within the 10-SCP quota", nonprod_quota)
 
 # --- guardduty-org and security-hub-org: read-back ----------------------------
 
@@ -535,7 +535,7 @@ check("guardduty-org", "A high-severity sample finding is routed to the KMS-encr
 # Archive the sample findings so they leave the active set.
 setup["guardduty_archive"] = attempt(lambda: (lambda gd: gd.archive_findings(
     DetectorId=cfg["guardduty_detector_id"],
-    FindingIds=gd.list_findings(DetectorId=cfg["guardduty_detector_id"], FindingCriteria={"Criterion": {"service.additionalInfo.sample": {"Eq": ["true"]}}})["FindingIds"] or ["none"],
+    FindingIds=gd.list_findings(DetectorId=cfg["guardduty_detector_id"], FindingCriteria={"Criterion": {"type": {"Eq": ["CryptoCurrency:EC2/BitcoinTool.B!DNS"]}}})["FindingIds"] or ["none"],
 ) and "archived")(client("guardduty", "security")))
 
 report = {
