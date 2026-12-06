@@ -96,6 +96,11 @@ variable "existing_bucket_name" {
     this trail (pin aws:SourceArn) and deny non-TLS requests, and the bucket
     must keep its own versioning, access logging and lifecycle rules. null
     (the default) creates the buckets.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
   EOT
 
   validation {
@@ -119,6 +124,11 @@ variable "existing_kms_key_arn" {
     cloudtrail.amazonaws.com use it for this trail (aws:SourceArn), and the
     regional CloudWatch Logs service when enable_cloudwatch_logs is true.
     null (the default) creates a rotating CMK.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
   EOT
 
   validation {
@@ -131,6 +141,11 @@ variable "s3_key_prefix" {
   type        = string
   default     = null
   description = "Prefix CloudTrail writes under in the bucket, for example \"cloudtrail\" in a shared log-archive bucket. null (the default) writes at the bucket root."
+
+  validation {
+    condition     = var.s3_key_prefix == null ? true : length(var.s3_key_prefix) <= 200
+    error_message = "s3_key_prefix must be at most 200 characters (CloudTrail's limit)."
+  }
 }
 
 variable "enable_cloudwatch_logs" {

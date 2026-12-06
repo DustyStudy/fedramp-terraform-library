@@ -35,6 +35,11 @@ module "guardduty_org" {
   `disabled_features`: they are set `DISABLED` on the detector and `NONE`
   for members. A low-cost org sets `protection_features` and
   `additional_features` to `[]` and lists all six in `disabled_features`.
+- `disabled_features` changes this detector and auto-enable for members.
+  It does not turn protections off in member accounts that already have
+  them: update those members' detectors (GuardDuty console or
+  `UpdateMemberDetectors`), and turn off legacy EKS Runtime Monitoring
+  separately where it was deployed.
 - `enable_findings_notifications = false` drops the EventBridge rule, SNS
   topic and its CMK; findings are still in GuardDuty and Security Hub.
 - Which members get the protections follows

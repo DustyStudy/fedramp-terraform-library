@@ -85,6 +85,11 @@ variable "existing_bucket_name" {
     [s3_key_prefix/]AWSLogs/<account>/Config/ and deny non-TLS requests.
     null (the default) creates the buckets. Don't set config_bucket_name
     with it.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
   EOT
 
   validation {
@@ -104,8 +109,8 @@ variable "s3_key_prefix" {
   description = "Prefix Config writes under in the bucket, for example \"config\" in a shared log-archive bucket. null (the default) writes at the bucket root."
 
   validation {
-    condition     = var.s3_key_prefix == null || can(regex("^[^/].*[^/]$|^[^/]$", var.s3_key_prefix))
-    error_message = "s3_key_prefix must not start or end with a slash."
+    condition     = var.s3_key_prefix == null || (can(regex("^[^/].*[^/]$|^[^/]$", var.s3_key_prefix)) && !can(regex("[*?]", var.s3_key_prefix)))
+    error_message = "s3_key_prefix must not start or end with a slash or contain * or ? (it is used in IAM and bucket policy ARNs)."
   }
 }
 
@@ -118,6 +123,11 @@ variable "existing_kms_key_arn" {
     config.amazonaws.com (or this account's recorder role) use it for
     kms:GenerateDataKey and kms:Decrypt. null (the default) creates a
     rotating CMK.
+    Set it on a new deployment. On an existing one, switching makes
+    Terraform delete what the module created before, and a KMS key pending
+    deletion can no longer decrypt the logs it protected: first take the
+    old resources out of this module's state (a removed block with
+    destroy = false) and manage or migrate them elsewhere.
   EOT
 
   validation {
@@ -128,12 +138,12 @@ variable "existing_kms_key_arn" {
 
 variable "recording_frequency" {
   type        = string
-  default     = "CONTINUOUS"
-  description = "How often the recorder records changes: CONTINUOUS (every change, the default) or DAILY (one configuration item per changed resource per day; cheaper for low-change accounts)."
+  default     = null
+  description = "How often the recorder records changes: CONTINUOUS (every change) or DAILY (one configuration item per changed resource per day; cheaper for low-change accounts). null (the default) leaves the recording mode as it is, which is CONTINUOUS for a new recorder."
 
   validation {
-    condition     = contains(["CONTINUOUS", "DAILY"], var.recording_frequency)
-    error_message = "recording_frequency must be CONTINUOUS or DAILY."
+    condition     = var.recording_frequency == null ? true : contains(["CONTINUOUS", "DAILY"], var.recording_frequency)
+    error_message = "recording_frequency must be CONTINUOUS, DAILY or null."
   }
 }
 

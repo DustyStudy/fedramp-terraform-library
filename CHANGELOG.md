@@ -49,7 +49,12 @@ FedRAMP expects.
     turns member auto-enable off).
   - `config-conformance-pack`: `existing_bucket_name`, `s3_key_prefix` and
     `existing_kms_key_arn` for central delivery, `recording_frequency`
-    (`DAILY`) and `excluded_resource_types`. New `kms_key_arn` output.
+    (`DAILY`; null by default, which leaves an existing recorder's mode
+    alone) and `excluded_resource_types`. New `kms_key_arn` output.
+  - Set the bring-your-own bucket and key inputs on new deployments. On an
+    existing one, Terraform deletes the bucket and key the module created,
+    and a key pending deletion can't decrypt old logs: move them out of
+    state first (`removed` with `destroy = false`).
 
 ### Changed
 - Outputs of resources that are now optional return null when the

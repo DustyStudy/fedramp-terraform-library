@@ -164,13 +164,8 @@ run "rejects_retention_not_after_ia_transition" {
   expect_failures = [var.retention_days]
 }
 
-run "records_continuously_and_creates_its_bucket_by_default" {
+run "creates_its_bucket_by_default" {
   command = plan
-
-  assert {
-    condition     = aws_config_configuration_recorder.this.recording_mode[0].recording_frequency == "CONTINUOUS"
-    error_message = "The recorder must record continuously by default."
-  }
 
   assert {
     condition     = length(aws_s3_bucket.config) == 1 && length(aws_s3_bucket.config_access_log) == 1 && length(aws_kms_key.config) == 1 && aws_config_delivery_channel.this.s3_key_prefix == null
@@ -270,4 +265,52 @@ run "rejects_unknown_recording_frequency" {
   }
 
   expect_failures = [var.recording_frequency]
+}
+
+run "continuous_recording_can_be_set_explicitly" {
+  command = plan
+
+  variables {
+    recording_frequency = "CONTINUOUS"
+  }
+
+  assert {
+    condition     = aws_config_configuration_recorder.this.recording_mode[0].recording_frequency == "CONTINUOUS"
+    error_message = "recording_frequency = CONTINUOUS must set the recording mode."
+  }
+}
+
+run "nested_literal_prefix_scopes_the_delivery_grant" {
+  command = plan
+
+  variables {
+    s3_key_prefix = "org/config"
+    # A known key ARN keeps the delivery policy JSON known at plan time.
+    existing_kms_key_arn = "arn:aws:kms:us-east-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.config_delivery.json).Statement : s if s.Sid == "DeliverToConfigBucket"]).Resource == "arn:aws:s3:::aws-config-123456789012-us-east-1/org/config/AWSLogs/123456789012/Config/*"
+    error_message = "The recorder role may write only under the literal prefix's AWSLogs/<account>/Config/ path."
+  }
+}
+
+run "rejects_wildcards_in_prefix" {
+  command = plan
+
+  variables {
+    s3_key_prefix = "team-*"
+  }
+
+  expect_failures = [var.s3_key_prefix]
+}
+
+run "rejects_question_mark_in_prefix" {
+  command = plan
+
+  variables {
+    s3_key_prefix = "team-?"
+  }
+
+  expect_failures = [var.s3_key_prefix]
 }

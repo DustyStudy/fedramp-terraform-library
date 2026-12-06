@@ -423,8 +423,13 @@ resource "aws_config_configuration_recorder" "this" {
     }
   }
 
-  recording_mode {
-    recording_frequency = var.recording_frequency
+  # Omitted when null: the block is optional and computed, so an existing
+  # recorder's mode (and any override) is left alone.
+  dynamic "recording_mode" {
+    for_each = var.recording_frequency == null ? [] : [var.recording_frequency]
+    content {
+      recording_frequency = recording_mode.value
+    }
   }
 }
 

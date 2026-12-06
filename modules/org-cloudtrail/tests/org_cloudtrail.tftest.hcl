@@ -354,3 +354,21 @@ run "rejects_dotted_existing_bucket_names" {
 
   expect_failures = [var.existing_bucket_name]
 }
+
+run "accepts_a_200_character_prefix" {
+  command = plan
+
+  variables {
+    s3_key_prefix = join("", [for i in range(200) : "a"])
+  }
+}
+
+run "rejects_a_201_character_prefix" {
+  command = plan
+
+  variables {
+    s3_key_prefix = join("", [for i in range(201) : "a"])
+  }
+
+  expect_failures = [var.s3_key_prefix]
+}

@@ -52,8 +52,8 @@ variable "organization_configuration_type" {
     configured on its own; new members are auto-enabled) or CENTRAL (the
     delegated administrator configures accounts with configuration
     policies, which this module does not create; auto-enable is then off).
-    CENTRAL needs a finding aggregation region (enable_finding_aggregator =
-    true here, or one set elsewhere). null (the default) leaves the type to
+    CENTRAL needs a finding aggregation region, and this module's provider
+    must target that home region (enable_finding_aggregator = true here). null (the default) leaves the type to
     Security Hub, as before.
   EOT
 

@@ -76,10 +76,16 @@ variable "iam_user_exempt_principal_arns" {
     Principal ARNs exempt from the IAM user and access key deny, for example
     a pipeline role that must create a break-glass user. Wildcards are
     allowed (matched with ArnNotLike). Empty (the default) denies everyone
-    in the target OUs and accounts.
+    in the target OUs and accounts. Each entry must be an IAM role or user
+    ARN pattern with a role or user name, never a bare "*".
   EOT
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for a in var.iam_user_exempt_principal_arns : can(regex("^arn:aws[a-z-]*:iam::(\\*|[0-9]{12}):(role|user)/[^*]", a))])
+    error_message = "iam_user_exempt_principal_arns entries must look like arn:<partition>:iam::<account or *>:role/<name...> (or user/), with a name that does not start with *."
+  }
 }
 
 variable "enable_ai_opt_out_policy" {
