@@ -1,2 +1,0 @@
-# False positive: generic-api-key matched the Terraform reference s3_kms_key_arn = local.kms_key_arn (a KMS key ARN, not a secret); the line carries gitleaks:allow from the next commit on.
-cb2f889de52d1791888f1b5db9f4022c5a885b35:modules/config-conformance-pack/main.tf:generic-api-key:434
