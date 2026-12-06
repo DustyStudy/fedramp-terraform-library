@@ -437,7 +437,7 @@ resource "aws_config_delivery_channel" "this" {
   name           = "default"
   s3_bucket_name = local.bucket_name
   s3_key_prefix  = var.s3_key_prefix
-  s3_kms_key_arn = local.kms_key_arn
+  s3_kms_key_arn = local.kms_key_arn # gitleaks:allow (a KMS key ARN reference, not a secret)
 
   snapshot_delivery_properties {
     delivery_frequency = var.snapshot_delivery_frequency
