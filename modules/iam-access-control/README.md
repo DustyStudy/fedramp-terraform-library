@@ -91,6 +91,9 @@ module "iam_access_control" {
 - If the organization already has an `ORGANIZATION` external-access
   analyzer, the default `analyzer_type = "ACCOUNT"` adds a second,
   overlapping one in this account, plus a billed unused-access analyzer.
+- Cost: the unused-access analyzer is billed per IAM role and user analyzed
+  per month; set `enable_unused_access_analyzer = false` to skip it. On an
+  existing deployment that destroys the live analyzer and its findings.
 - Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
@@ -101,6 +104,8 @@ module "iam_access_control" {
 | allow_password_change_without_mfa | Exempt iam:ChangePassword and iam:GetAccountPasswordPolicy from the require-MFA deny, so a user created with a forced password reset (or whose password expired) can set a password at sign-in before registering MFA. Off by default because AWS advises against it; while off, such a user cannot sign in, so create users without a forced reset. | `bool` | `false` | no |
 | analyzer_type | Use ORGANIZATION if deploying from the delegated Access Analyzer administrator account to cover all member accounts; ACCOUNT for a single-account deployment. | `string` | `"ACCOUNT"` | no |
 | developer_role_path | IAM path of the roles a principal under the developer boundary may pass to Lambda. Every role under this path is one a developer's function can run as, so keep the path for roles meant for that. | `string` | `"/developer/"` | no |
+| enable_unused_access_analyzer | Create the unused-access analyzer. It is billed per IAM role and user analyzed per month; set false in cost-limited accounts. | `bool` | `true` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | root_usage_alert_topic_name | n/a | `string` | `"root-account-usage-alerts"` | no |
 | unused_access_age | Days of inactivity before Access Analyzer flags a permission as unused (supports AC-2(3), periodic account review). | `number` | `90` | no |
 
@@ -112,5 +117,5 @@ module "iam_access_control" {
 | permission_boundary_arn | ARN to reference in permissions_boundary when creating human/developer IAM roles or users |
 | require_mfa_group_name | IAM group name — add users here to enforce MFA |
 | root_usage_alert_topic_arn | Subscribe your security team's email/Slack integration here |
-| unused_access_analyzer_arn | ARN of the unused-access analyzer |
+| unused_access_analyzer_arn | ARN of the unused-access analyzer (null when enable_unused_access_analyzer = false) |
 <!-- END_TF_DOCS -->

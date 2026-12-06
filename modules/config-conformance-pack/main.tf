@@ -73,7 +73,7 @@ resource "aws_kms_key" "config" {
   count = local.create_kms_key ? 1 : 0
 
   description             = "KMS key for AWS Config compliance"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.config_kms[0].json
 }

@@ -56,7 +56,7 @@ data "aws_iam_policy_document" "eks_kms" {
 
 resource "aws_kms_key" "eks" {
   description             = "KMS Key for EKS Kubernetes Secrets Envelope Encryption"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.eks_kms.json
 }

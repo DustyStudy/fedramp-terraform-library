@@ -137,6 +137,7 @@ module "fips_vpc_endpoints" {
 | enable_dns_firewall | Attach a Route 53 Resolver DNS Firewall rule group to the VPC that blocks dns_firewall_blocked_domains. | `bool` | `false` | no |
 | enable_internet_gateway | Attach an internet gateway and give the public tier a default route to it. Off by default: the library's org SCP denies internet gateways outside the egress account. | `bool` | `false` | no |
 | environment | n/a | `string` | `"fedramp"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | n/a | `number` | `365` | no |
 | nat_gateway_mode | NAT for application-tier egress: "none", "single" (one gateway in the first public subnet, shared by every application subnet) or "per_az" (one per public subnet, so losing a zone does not cut egress for the others). Anything but "none" needs enable_internet_gateway = true. | `string` | `"none"` | no |
 | public_subnet_cidrs | n/a | `list(string)` | ```[ "10.100.1.0/24", "10.100.2.0/24" ]``` | no |

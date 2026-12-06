@@ -193,6 +193,7 @@ only: a human still decides what to change.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | code_signing_config_arn | Optional ARN of an existing aws_lambda_code_signing_config to enforce on this function. Leave null to skip. | `string` | `null` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | member_role_name | Name of a read-only role to assume in every other active account of the organization. Empty scans only the account the module is deployed in. The role must trust this module's Lambda role (output lambda_role_arn) and allow the actions in output member_role_policy_json. | `string` | `""` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"rds-access-auditor"` | no |
 | notification_email | Optional email address to subscribe to the SNS topic. Leave empty to skip. | `string` | `""` | no |

@@ -58,6 +58,7 @@ module "ecs_fargate_hardened" {
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | cluster_name | Name of the ECS Cluster | `string` | n/a | yes |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | CloudWatch Log retention in days (FedRAMP requires >= 365) | `number` | `365` | no |
 
 ## Outputs

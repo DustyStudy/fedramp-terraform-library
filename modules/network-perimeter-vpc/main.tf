@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "flow_logs_kms" {
 
 resource "aws_kms_key" "flow_logs" {
   description             = "KMS Key for VPC Flow Logs CloudWatch Log Group"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.flow_logs_kms.json
 }

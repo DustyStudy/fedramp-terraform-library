@@ -180,3 +180,36 @@ run "rejects_unknown_scope" {
 
   expect_failures = [var.scope]
 }
+
+run "kms_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.waf.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}
+
+run "rejects_out_of_range_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 31
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

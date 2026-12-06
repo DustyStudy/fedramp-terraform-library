@@ -200,3 +200,26 @@ run "invalid_inputs_are_rejected" {
 
   expect_failures = [var.kubernetes_version, var.authentication_mode, var.support_type]
 }
+
+run "kms_key_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.eks.deletion_window_in_days == 7
+    error_message = "kms_key_deletion_window_in_days must set the deletion window of every module KMS key."
+  }
+}
+
+run "rejects_fractional_kms_key_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

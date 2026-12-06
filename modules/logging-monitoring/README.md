@@ -86,6 +86,7 @@ user registers a device.
 | ---- | ----------- | ---- | ------- | :------: |
 | cloudtrail_log_group_name | Name of the CloudWatch Logs log group receiving CloudTrail management events (the log_group_name output of modules/org-cloudtrail). | `string` | n/a | yes |
 | expected_secret_readers | CloudTrail principal ARNs (userIdentity.arn) that normally read secrets and parameters, e.g. "arn:<partition>:sts::<account>:assumed-role/app-role/*". Each entry may contain one "*" wildcard. For a role, use that assumed-role session form, not the IAM role ARN, which never appears in userIdentity.arn. When non-empty, the module alarms on secretsmanager GetSecretValue and ssm GetParameter, GetParameters, GetParametersByPath and GetParameterHistory by any other principal. The generated filter pattern must fit CloudWatch Logs' 1024-character limit, so prefer wildcards over long lists. Default empty creates no secret-read filter or alarm, because alerting on every read is too noisy. | `list(string)` | `[]` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 
 ## Outputs
 

@@ -49,7 +49,7 @@ data "aws_iam_policy_document" "waf_kms" {
 
 resource "aws_kms_key" "waf" {
   description             = "KMS Key for WAF CloudWatch Log Group"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.waf_kms.json
 }

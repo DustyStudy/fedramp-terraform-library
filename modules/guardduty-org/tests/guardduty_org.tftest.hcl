@@ -277,3 +277,26 @@ run "rejects_running_outside_the_delegated_admin_account" {
 
   expect_failures = [aws_guardduty_organization_configuration.this]
 }
+
+run "kms_deletion_window_can_be_shortened" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.guardduty_findings[0].deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

@@ -32,7 +32,7 @@ data "aws_iam_policy_document" "ecr_kms" {
 
 resource "aws_kms_key" "ecr" {
   description             = "KMS CMK for FedRAMP ECR Image Repository Encryption"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.ecr_kms.json
 }

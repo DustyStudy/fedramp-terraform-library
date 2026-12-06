@@ -154,6 +154,7 @@ itself. It is the review input for AC-2(3)'s "disable inactive accounts".
 | exempt_tag_value | Optional value exempt_tag_key must match. Leave empty to exempt on the tag key's presence alone (any value). | `string` | `""` | no |
 | ignored_role_names | Roles whose use does not count as account activity, such as scanner roles that run in every account. The member role is always ignored. These roles are still reported if they themselves go unused. | `list(string)` | `[]` | no |
 | inactivity_days | Days without use after which an identity or account is reported. 1 through 90: CloudTrail event history, which the Identity Center checks read, goes back 90 days. Use 35 for FedRAMP High. | `number` | `90` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | member_role_name | Name of the read-only role the Lambda assumes in each member account. Create it in every account with the member_role_policy_json output and a trust policy for the lambda_role_arn output. Empty reads only this account's IAM, and the report says the member accounts were not checked. | `string` | `""` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"stale-account-detector"` | no |
 | notification_email | Optional email address to subscribe to the SNS topic for the stale-account report. Leave empty to skip. | `string` | `""` | no |

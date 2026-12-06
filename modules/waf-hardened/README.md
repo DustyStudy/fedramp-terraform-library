@@ -66,6 +66,7 @@ module "waf_hardened" {
 | ---- | ----------- | ---- | ------- | :------: |
 | enable_sqli_rule_set | Add the AWS managed SQL injection rule group (AWSManagedRulesSQLiRuleSet, 200 WCU), which blocks requests that look like SQL injection (SI-10). Test it against your traffic before production; set false if your app has no SQL backend or you filter SQLi elsewhere. | `bool` | `true` | no |
 | environment | n/a | `string` | `"fedramp"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | Retention period for WAF logs in days | `number` | `365` | no |
 | rate_limit_threshold | Maximum requests allowed from a single IP per 5-minute window | `number` | `2000` | no |
 | rule_action_overrides | Rules inside a managed rule group to switch from block to count, keyed by rule group name, e.g. { AWSManagedRulesCommonRuleSet = ["SizeRestrictions_BODY"] } for apps that take request bodies over 8 KB (uploads, large JSON). A counted rule still shows in metrics and logs but no longer blocks, so record each override as a deviation and cover the gap another way (SI-10). | `map(list(string))` | `{}` | no |

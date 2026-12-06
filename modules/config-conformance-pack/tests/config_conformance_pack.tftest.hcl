@@ -347,3 +347,26 @@ run "govcloud_arns_use_the_aws_us_gov_partition" {
     error_message = "The default bucket name must use the GovCloud region."
   }
 }
+
+run "kms_key_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.config[0].deletion_window_in_days == 7
+    error_message = "kms_key_deletion_window_in_days must set the deletion window of every module KMS key."
+  }
+}
+
+run "rejects_fractional_kms_key_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

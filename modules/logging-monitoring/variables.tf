@@ -35,3 +35,13 @@ variable "expected_secret_readers" {
     error_message = "IAM role ARNs never match CloudTrail userIdentity.arn, so every read would alarm. Use the session form arn:<partition>:sts::<account>:assumed-role/<RoleName>/* instead."
   }
 }
+
+variable "kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.kms_key_deletion_window_in_days >= 7 && var.kms_key_deletion_window_in_days <= 30 && floor(var.kms_key_deletion_window_in_days) == var.kms_key_deletion_window_in_days
+    error_message = "kms_key_deletion_window_in_days must be a whole number between 7 and 30."
+  }
+}

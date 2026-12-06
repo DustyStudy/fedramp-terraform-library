@@ -145,3 +145,26 @@ run "rejects_out_of_range_threshold" {
   expect_failures = [var.guardduty_severity_threshold]
 }
 
+
+run "kms_deletion_window_can_be_shortened" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.incident_notifications.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

@@ -67,6 +67,7 @@ Live results: see docs/LIVE-PROOF.md.
 | ---- | ----------- | ---- | ------- | :------: |
 | access_log_bucket | Name of an existing S3 bucket to receive server access logs for the patch-log bucket (AU-2). Null (the default) makes the module create its own access-log bucket. S3 requires the destination to be in the same account and region, to allow logging.s3.amazonaws.com to write, to use SSE-S3 (not SSE-KMS), and to have no Object Lock default retention or Requester Pays. A central logging-account bucket can't be used directly; replicate from a local one instead. | `string` | `null` | no |
 | environment | Environment identifier | `string` | `"fedramp"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | maintenance_window_cron | Cron expression for maintenance window (Default: Sunday at 02:00 AM UTC) | `string` | `"cron(0 2 ? * SUN *)"` | no |
 | max_concurrency | How many targets the patch task runs on at once, as a count ("10") or a percentage ("50%"). Lower it if the nodes patched together are each other's redundancy. | `string` | `"50%"` | no |
 | max_errors | How many targets may fail before the patch task stops sending the command to more, as a count ("1") or a percentage ("10%"). With "0" one unhealthy node stops patching for every node not yet started. | `string` | `"10%"` | no |

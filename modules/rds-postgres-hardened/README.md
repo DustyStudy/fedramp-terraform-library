@@ -114,6 +114,7 @@ module "rds_postgres_hardened" {
 | db_name | Database instance identifier | `string` | `"fedramp-postgres-db"` | no |
 | engine_version | PostgreSQL engine version. Give the major version only (for example "16") so that automatic minor version upgrades never show as drift; a full "major.minor" pins the starting minor version. The parameter group family is derived from the major version | `string` | `"16"` | no |
 | instance_class | RDS DB instance compute class | `string` | `"db.r6g.large"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | Retention period, in days, for the encrypted PostgreSQL and upgrade log groups | `number` | `365` | no |
 | max_allocated_storage | Upper storage auto-scaling threshold in GB | `number` | `500` | no |
 

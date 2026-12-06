@@ -53,6 +53,7 @@ Live results: see docs/LIVE-PROOF.md.
 | ---- | ----------- | ---- | ------- | :------: |
 | exclude_guardduty_from_securityhub | Leave GuardDuty findings out of the Security Hub rule, so a finding the GuardDuty rule already routed is not delivered a second time. Set false if Security Hub in this account and region aggregates findings from regions or accounts whose GuardDuty events do not reach this event bus; those would otherwise not be routed at all. | `bool` | `true` | no |
 | guardduty_severity_threshold | Minimum GuardDuty finding severity to route here (7.0+ is High per GuardDuty's severity scale; 4.0-6.9 is Medium, 0.1-3.9 is Low). | `number` | `7` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 
 ## Outputs
 

@@ -270,3 +270,45 @@ run "govcloud_partition_and_region" {
     error_message = "In GovCloud the log-group encryption context must use the aws-us-gov partition."
   }
 }
+
+run "kms_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.log_encryption.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}
+
+run "kms_deletion_window_defaults_to_30" {
+  command = plan
+
+  assert {
+    condition     = aws_kms_key.log_encryption.deletion_window_in_days == 30
+    error_message = "The default KMS deletion window must stay 30 days."
+  }
+}
+
+run "rejects_out_of_range_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 31
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

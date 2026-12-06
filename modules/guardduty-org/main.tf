@@ -121,7 +121,7 @@ resource "aws_kms_key" "guardduty_findings" {
   count = var.enable_findings_notifications ? 1 : 0
 
   description             = "KMS key for the GuardDuty findings SNS topic"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.guardduty_findings_kms[0].json
 }

@@ -28,7 +28,7 @@ run "unused_access_analyzer_uses_the_unused_access_type" {
   command = plan
 
   assert {
-    condition     = aws_accessanalyzer_analyzer.unused_access.type == "ACCOUNT_UNUSED_ACCESS"
+    condition     = aws_accessanalyzer_analyzer.unused_access[0].type == "ACCOUNT_UNUSED_ACCESS"
     error_message = "An unused-access analyzer must be created with the *_UNUSED_ACCESS type."
   }
 }
@@ -217,5 +217,55 @@ run "boundary_scopes_logs_query_results_to_lambda_log_groups" {
       if s.Effect == "Allow" && contains(flatten([s.Resource]), "*")
     ])) == toset(["logs:DescribeLogGroups", "logs:StopQuery"])
     error_message = "Only logs:DescribeLogGroups and logs:StopQuery (no resource type) may be allowed on \"*\"."
+  }
+}
+
+run "kms_key_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.root_usage_alerts.deletion_window_in_days == 7
+    error_message = "kms_key_deletion_window_in_days must set the deletion window of every module KMS key."
+  }
+}
+
+run "rejects_fractional_kms_key_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}
+
+run "unused_access_analyzer_created_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_accessanalyzer_analyzer.unused_access) == 1
+    error_message = "The unused-access analyzer must be created by default."
+  }
+}
+
+run "unused_access_analyzer_can_be_turned_off" {
+  command = plan
+
+  variables {
+    enable_unused_access_analyzer = false
+  }
+
+  assert {
+    condition     = length(aws_accessanalyzer_analyzer.unused_access) == 0
+    error_message = "enable_unused_access_analyzer = false must create no unused-access analyzer."
+  }
+
+  assert {
+    condition     = output.unused_access_analyzer_arn == null
+    error_message = "unused_access_analyzer_arn must be null when the analyzer is off."
   }
 }

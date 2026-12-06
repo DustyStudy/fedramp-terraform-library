@@ -58,6 +58,7 @@ Live results: see docs/LIVE-PROOF.md.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | repository_name | Name of the hardened ECR repository | `string` | n/a | yes |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 
 ## Outputs
 

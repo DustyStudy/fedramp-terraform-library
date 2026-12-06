@@ -4,8 +4,8 @@ output "external_access_analyzer_arn" {
 }
 
 output "unused_access_analyzer_arn" {
-  description = "ARN of the unused-access analyzer"
-  value       = aws_accessanalyzer_analyzer.unused_access.arn
+  description = "ARN of the unused-access analyzer (null when enable_unused_access_analyzer = false)"
+  value       = one(aws_accessanalyzer_analyzer.unused_access[*].arn)
 }
 
 output "permission_boundary_arn" {

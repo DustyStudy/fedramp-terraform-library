@@ -46,7 +46,7 @@ data "aws_iam_policy_document" "root_usage_alerts_kms" {
 
 resource "aws_kms_key" "root_usage_alerts" {
   description             = "KMS key for the root account usage alert SNS topic"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.root_usage_alerts_kms.json
 }
@@ -89,6 +89,8 @@ resource "aws_accessanalyzer_analyzer" "external_access" {
 
 # Unused Access Analyzer
 resource "aws_accessanalyzer_analyzer" "unused_access" {
+  count = var.enable_unused_access_analyzer ? 1 : 0
+
   analyzer_name = "fedramp-moderate-unused-analyzer"
   type          = "${var.analyzer_type}_UNUSED_ACCESS"
 
@@ -97,6 +99,12 @@ resource "aws_accessanalyzer_analyzer" "unused_access" {
       unused_access_age = var.unused_access_age
     }
   }
+}
+
+# Keeps existing state when count was added (no destroy/create on upgrade).
+moved {
+  from = aws_accessanalyzer_analyzer.unused_access
+  to   = aws_accessanalyzer_analyzer.unused_access[0]
 }
 
 # Require MFA Group & Policy
