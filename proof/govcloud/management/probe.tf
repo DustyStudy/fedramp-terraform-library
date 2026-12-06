@@ -120,9 +120,11 @@ resource "aws_iam_role_policy" "scp_probe" {
       {
         # Config is off in dev and no rule exists; the probe names a rule
         # that does not exist either way.
-        Effect   = "Allow"
-        Action   = "config:DeleteConfigRule"
-        Resource = "arn:${local.partition}:config:${local.region}:${var.dev_account_id}:config-rule/*"
+        Effect = "Allow"
+        Action = "config:DeleteConfigRule"
+        # Config rule ARNs carry the rule ID, not its name, so a name-scoped
+        # ARN never matched and IAM, not the SCP, denied the first probe.
+        Resource = "*"
       },
     ]
   })

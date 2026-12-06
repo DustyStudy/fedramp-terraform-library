@@ -265,6 +265,9 @@ def guardduty_admin():
     return any(a["AdminAccountId"] == cfg["security_account_id"] and a["AdminStatus"] == "ENABLED" for a in admins), admins
 
 
+FOUNDATIONAL = {"CLOUD_TRAIL", "DNS_LOGS", "FLOW_LOGS"}
+
+
 def guardduty_detector():
     gd = client("guardduty", "security")
     detector = gd.get_detector(DetectorId=cfg["guardduty_detector_id"])
@@ -277,7 +280,8 @@ def guardduty_detector():
         detector["Status"] == "ENABLED"
         and seen["org_auto_enable_members"] == "NONE"
         and expected <= set(features)
-        and set(features.values()) == {"DISABLED"}
+        # CLOUD_TRAIL, DNS_LOGS and FLOW_LOGS are GuardDuty's foundational sources and cannot be turned off.
+        and {v for k, v in features.items() if k not in FOUNDATIONAL} == {"DISABLED"}
         and expected <= set(org_features)
         and set(org_features.values()) == {"NONE"}
     )
@@ -384,7 +388,12 @@ def tls_findings():
     detail = lambda_bodies["tls"]
     if not detail["finding_count"]:
         return True, "no FAIL or WARN observations, so nothing to import"
-    found = client("securityhub").get_findings(Filters={"GeneratorId": [{"Value": "weak-tls-traffic-detector", "Comparison": "EQUALS"}]}, MaxResults=20)["Findings"]
+    # Imported findings take up to a minute or two to become readable.
+    for _ in range(12):
+        found = client("securityhub").get_findings(Filters={"GeneratorId": [{"Value": "weak-tls-traffic-detector", "Comparison": "EQUALS"}]}, MaxResults=20)["Findings"]
+        if found:
+            break
+        time.sleep(10)
     return bool(found), {"imported": len(found), "titles": sorted({f["Title"] for f in found})[:5]}
 
 
@@ -511,7 +520,16 @@ def idc_delivered():
 check("org-cloudtrail", "CloudTrail publishes log-file notifications to the KMS-encrypted topic", delivered("management", "trail", "s3ObjectKey"))
 check("logging-monitoring", "The root-usage event raises cis-root-account-usage and the KMS-encrypted topic delivers it", delivered("management", "cis", "cis-root-account-usage"))
 check("identity-center-access-auditor", "The report is published to the auditor's KMS-encrypted topic", idc_delivered)
-check("stale-account-detector", "The report is published to the detector's KMS-encrypted topic", delivered("management", "stale", "Stale access:"))
+def stale_delivered():
+    # The handler publishes only when it has findings, errors or unchecked items.
+    body = lambda_bodies.get("stale") or {}
+    detail = json.loads(body["body"]) if isinstance(body.get("body"), str) else body
+    if not any(detail.get("counts", {}).values()) and not detail.get("errors") and not detail.get("not_checked"):
+        return None, {"not_expected": "no stale identities, errors or unchecked items, so nothing is published", "counts": detail.get("counts")}
+    return delivered("management", "stale", "Stale access:")()
+
+
+check("stale-account-detector", "The report is published to the detector's KMS-encrypted topic", stale_delivered)
 check("guardduty-org", "A high-severity sample finding is routed to the KMS-encrypted findings topic", delivered("security", "guardduty", "CryptoCurrency:EC2/BitcoinTool.B!DNS"))
 
 # Archive the sample findings so they leave the active set.

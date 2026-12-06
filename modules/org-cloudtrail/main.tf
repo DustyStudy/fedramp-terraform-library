@@ -479,7 +479,7 @@ resource "aws_cloudtrail" "org" {
   kms_key_id                    = local.kms_key_arn
   cloud_watch_logs_group_arn    = var.enable_cloudwatch_logs ? "${aws_cloudwatch_log_group.trail[0].arn}:*" : null
   cloud_watch_logs_role_arn     = one(aws_iam_role.cloudtrail_to_cloudwatch[*].arn)
-  sns_topic_name                = one(aws_sns_topic.cloudtrail_alerts[*].arn)
+  sns_topic_name                = one(aws_sns_topic.cloudtrail_alerts[*].name) # name, not ARN: AWS returns the name, so an ARN diffs on every plan
 
   event_selector {
     read_write_type           = "All"
