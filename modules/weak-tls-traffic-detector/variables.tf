@@ -66,8 +66,8 @@ variable "elb_log_bucket" {
   default     = ""
 
   validation {
-    condition     = var.elb_log_bucket == "" || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.elb_log_bucket))
-    error_message = "elb_log_bucket must be an S3 bucket name, not an ARN or URL."
+    condition     = var.elb_log_bucket == "" || can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.elb_log_bucket))
+    error_message = "elb_log_bucket must be a valid S3 bucket name without dots (S3 FIPS endpoints are virtual-hosted and do not support dotted bucket names), not an ARN or URL."
   }
 }
 
@@ -104,7 +104,9 @@ variable "use_fips_endpoint" {
   description = <<-EOT
     Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints
     (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider
-    setting in this library's root configurations.
+    setting in this library's root configurations. FIPS endpoints for
+    CloudWatch Logs and Security Hub exist only in US commercial regions and
+    GovCloud, so set it false elsewhere.
   EOT
   default     = true
 }

@@ -1,5 +1,6 @@
 import gzip
 import io
+import itertools
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -10,7 +11,10 @@ import pytest
 LAMBDA = "modules/weak-tls-traffic-detector/lambda/detect_weak_tls.py"
 NOW = 1_800_000_000  # 2027-01-15T08:00:00Z
 ACCOUNT = "123456789012"
-CONTEXT = SimpleNamespace(invoked_function_arn=f"arn:aws-us-gov:lambda:us-gov-west-1:{ACCOUNT}:function:weak-tls-detect")
+CONTEXT = SimpleNamespace(
+    invoked_function_arn=f"arn:aws-us-gov:lambda:us-gov-west-1:{ACCOUNT}:function:weak-tls-detect",
+    get_remaining_time_in_millis=lambda: 900_000,
+)
 DAY = "AWSLogs/123456789012/elasticloadbalancing/us-gov-west-1/2027/01/15/"
 
 # Fixture log lines, one per grade. ALB connection log fields 1-15 and NLB
@@ -237,6 +241,17 @@ def test_elb_logs_are_graded_and_pq_is_not_reported(make_fn):
     assert not any("_app." in k and "conn_log_" not in k for k in read)
 
 
+def test_old_alb_lines_take_the_load_balancer_from_the_object_name(make_fn):
+    # Older ALB connection log lines end before tls_keyexchange and elb.
+    old = "2027-01-15T07:00:00.000000Z 203.0.113.1 36280 443 TLSv1.2 ECDHE-RSA-AES128-GCM-SHA256 4.036 - - - Success TID_x"
+    name = "conn_log_123456789012_elasticloadbalancing_us-gov-west-1_app.{}_20270115T0705Z_10.0.0.5_ab.log.gz"
+    objects = {f"{DAY}{name.format(lb)}": old for lb in ("web.50dc6c495c0c9188", "api.1234567890abcdef")}
+    fn = make_fn(objects=objects, ELB_LOG_BUCKET="elb-logs")
+    fn.lambda_handler({}, CONTEXT)
+    ids = sorted(f["Resources"][0]["Id"].split("loadbalancer/")[1] for f in _findings(fn))
+    assert ids == ["app/api/1234567890abcdef", "app/web/50dc6c495c0c9188"]
+
+
 def test_no_elb_objects_is_reported(make_fn):
     fn = make_fn(ELB_LOG_BUCKET="elb-logs", ELB_LOG_PREFIXES='["wrong"]')
     body = json.loads(fn.lambda_handler({}, CONTEXT)["body"])
@@ -278,6 +293,18 @@ def test_failed_query_fails_the_run(make_fn):
     fn.logs.get_query_results.return_value = {"status": "Failed", "results": []}
     with pytest.raises(RuntimeError, match="Failed"):
         fn.lambda_handler({}, CONTEXT)
+
+
+def test_query_running_near_the_timeout_is_stopped(make_fn):
+    fn = make_fn()
+    fn.logs.get_query_results.return_value = {"status": "Running", "results": []}
+    fn.time.time.side_effect = itertools.count(NOW, 60)  # each poll a minute later
+    context = SimpleNamespace(invoked_function_arn=CONTEXT.invoked_function_arn, get_remaining_time_in_millis=lambda: 300_000)
+    with pytest.raises(RuntimeError, match="stopped it"):
+        fn.lambda_handler({}, context)
+    fn.logs.stop_query.assert_called_once_with(queryId="q")
+    assert fn.logs.get_query_results.call_count == 3
+    fn.securityhub.batch_import_findings.assert_not_called()
 
 
 def test_imports_in_batches_of_100(make_fn):

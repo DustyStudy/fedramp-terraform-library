@@ -175,6 +175,7 @@ With `enabled = false` everything is created but the EventBridge rule is
 | Action | Resource | Why |
 |---|---|---|
 | `logs:StartQuery`, `logs:GetQueryResults` | The CloudTrail log group only | Both ARN forms, with and without the trailing `:*` |
+| `logs:StopQuery` | `*` | Stops its own query when the run nears its timeout; StopQuery has no resource to scope to |
 | `securityhub:BatchImportFindings` | This account's `product/<account>/default` | Findings |
 | `s3:ListBucket` | `elb_log_bucket`, with an `s3:prefix` condition on this account's and region's ELB folders | Only with `elb_log_bucket` |
 | `s3:GetObject` | The same folders | Only with `elb_log_bucket` |
@@ -215,7 +216,7 @@ load balancer logs being generated rather than providing them.
 | query_window_hours | How far back each run looks. The default 25 hours overlaps a daily schedule by an hour, covering CloudTrail and ELB delivery delays. Findings have stable IDs, so the overlap updates findings instead of duplicating them. A longer window scans more log data per run. | `number` | `25` | no |
 | reserved_concurrent_executions | Concurrency reserved for the Lambda. Set -1 to reserve none: accounts at the 10-execution quota floor (new and sandbox accounts) reject any reservation. 0 is rejected because it throttles every run. | `number` | `2` | no |
 | schedule_expression | EventBridge schedule expression controlling how often the detector runs. Keep the interval shorter than query_window_hours so consecutive windows overlap. | `string` | `"rate(1 day)"` | no |
-| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. | `bool` | `true` | no |
+| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. FIPS endpoints for CloudWatch Logs and Security Hub exist only in US commercial regions and GovCloud, so set it false elsewhere. | `bool` | `true` | no |
 
 ## Outputs
 
