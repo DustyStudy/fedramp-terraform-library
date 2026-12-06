@@ -361,21 +361,24 @@ What the probes showed, in GovCloud:
 
 - **Encryption.** Every key the modules create is customer managed with
   rotation on, and each log group, topic, bucket, repository, cluster
-  secret and database uses its module's key.
+  secret and database uses its module's key, except the CloudTrail
+  access-log bucket, which uses SSE-S3 (`AES256`).
 - **Network.** The VPC has no internet gateway, NAT or default route. From
   an application subnet a test Lambda reached the database on 5432 and
   negotiated TLS 1.3 (`TLS_AES_256_GCM_SHA384`); a plain startup was
   refused by the server ("no encryption", `rds.force_ssl`); port 22 to the
   database timed out. The flow log recorded the ACCEPT on 5432 and the
-  REJECT on 22. The `-fips` interface endpoints resolve privately, and the
-  EKS API hostname resolves only to private addresses.
+  REJECT on 22. The `-fips` interface endpoints are available with private DNS
+  on and list their `-fips` names, and the EKS API hostname resolves only
+  to private addresses.
 - **Guardrails.** In the dev account a non-exempt role was denied
   `ec2:CreateInternetGateway` by `org-governance` and
   `config:DeleteConfigRule` by `org-scp-boundary`; the exempt admin role
   was not. No AI opt-out or Backup policy was created; GovCloud
   organizations have neither.
-- **Alerts and findings.** A root API call raised the CIS root-usage alarm
-  and its KMS-encrypted topic delivered it. A GuardDuty sample finding, a
+- **Alerts and findings.** A synthetic root-usage event written to the
+  trail's log group raised the CIS root-usage alarm, and its KMS-encrypted
+  topic delivered it. A GuardDuty sample finding, a
   CloudTrail log-file notification, the incident and root-usage topics,
   and reports from `identity-center-access-auditor`,
   `trust-policy-auditor` and `secret-access-burst-detector` all reached a

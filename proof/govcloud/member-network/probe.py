@@ -140,23 +140,26 @@ def net_tls():
 def net_plain_refused():
     r = net_step("plain_startup")
     text = (r.get("message") or "").lower()
-    return r.get("message_type") == "E" and any(w in text for w in ("encrypt", "ssl", "pg_hba")), r
+    # rds.force_ssl refuses a plain startup with pg_hba "... no encryption".
+    return r.get("message_type") == "E" and "no encryption" in text, r
 
 
 def net_ssh_blocked():
     r = net_step("tcp_22")
-    return r.get("connected") is False, r
+    # A timeout means the packets were dropped (NACL); a refusal would mean something answered.
+    return r.get("connected") is False and "timed out" in (r.get("error") or "").lower(), r
 
 
 def probe_enis():
     lam = ec2.describe_network_interfaces(Filters=vpc_filter + [{"Name": "group-id", "Values": [cfg["net_probe_sg_id"]]}])["NetworkInterfaces"]
     db_enis = ec2.describe_network_interfaces(Filters=vpc_filter + [{"Name": "description", "Values": ["RDSNetworkInterface"]}])["NetworkInterfaces"]
-    return {e["NetworkInterfaceId"] for e in lam + db_enis}
+    return {e["NetworkInterfaceId"] for e in lam + db_enis}, {e["PrivateIpAddress"] for e in lam}
 
 
 def flow_records():
     # Wait for the probe Lambda's traffic: an ACCEPT on 5432 and a REJECT on 22, from its ENI or the DB ENIs.
-    enis = probe_enis()
+    enis, probe_ips = probe_enis()
+    db_ip = (net.get("tcp_5432") or {}).get("peer")
     logs = client("logs").get_paginator("filter_log_events")
     start = probe_started_ms - 5 * 60 * 1000  # a record's timestamp is its aggregation window start
     deadline = time.time() + 12 * 60
@@ -166,9 +169,12 @@ def flow_records():
             for e in page["events"]:
                 f = e["message"].split()
                 # Default format: version account eni src dst srcport dstport proto packets bytes start end action status
-                if len(f) < 14 or f[2] not in enis:
+                # Only TCP between the probe Lambda and the database, from this run.
+                if len(f) < 14 or f[2] not in enis or f[7] != "6" or int(f[10]) * 1000 < start:
                     continue
-                if f[12] == "ACCEPT" and "5432" in (f[5], f[6]):
+                if f[3] not in probe_ips or f[4] != db_ip:
+                    continue
+                if f[12] == "ACCEPT" and f[6] == "5432":
                     found.setdefault("ACCEPT", e["message"])
                 if f[12] == "REJECT" and f[6] == "22":
                     found.setdefault("REJECT", e["message"])
@@ -176,7 +182,7 @@ def flow_records():
             break
         time.sleep(30)
     redact = {k: " ".join(v.split()[2:]) for k, v in found.items()}  # drop version and account
-    return len(found) == 2, {"enis": sorted(enis), "records": redact}
+    return len(found) == 2, {"enis": sorted(enis), "probe_ips": sorted(probe_ips), "db_ip": db_ip, "records": redact}
 
 
 def database_nacl():

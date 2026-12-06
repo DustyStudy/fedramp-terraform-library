@@ -75,11 +75,11 @@ module "rds_postgres_hardened" {
    `aws rds modify-db-instance --db-instance-identifier <db_name> --no-deletion-protection --apply-immediately`.
 2. Run `terraform destroy`. RDS takes `<db_name>-final-snapshot`, deletes
    the automated backups, and the module's CMK is scheduled for deletion
-   in 30 days.
+   after `kms_key_deletion_window_in_days` (default 30).
 3. The final snapshot is encrypted with that CMK and is not in Terraform
    state. It cannot be restored once the key is pending deletion. To keep
    it, copy it under another key first, or cancel the key deletion inside
-   the 30-day window and then turn the key back on with
+   that window and then turn the key back on with
    `aws kms enable-key` (a cancelled key stays disabled). Otherwise delete it with
    `aws rds delete-db-snapshot`.
 4. The snapshot bills as snapshot storage until you delete it.

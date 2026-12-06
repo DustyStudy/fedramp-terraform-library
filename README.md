@@ -102,7 +102,7 @@ tests/                pytest and SQL fixtures for the module Lambdas
 
 ## Modules
 
-The catalog includes 24 shared modules under `modules/` and three components under `moderate/`.
+The catalog includes 25 shared modules under `modules/` and three components under `moderate/`.
 
 | Module | What it does |
 |---|---|

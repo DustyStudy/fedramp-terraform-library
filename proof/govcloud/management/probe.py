@@ -532,12 +532,6 @@ def stale_delivered():
 check("stale-account-detector", "The report is published to the detector's KMS-encrypted topic", stale_delivered)
 check("guardduty-org", "A high-severity sample finding is routed to the KMS-encrypted findings topic", delivered("security", "guardduty", "CryptoCurrency:EC2/BitcoinTool.B!DNS"))
 
-# Archive the sample findings so they leave the active set.
-setup["guardduty_archive"] = attempt(lambda: (lambda gd: gd.archive_findings(
-    DetectorId=cfg["guardduty_detector_id"],
-    FindingIds=gd.list_findings(DetectorId=cfg["guardduty_detector_id"], FindingCriteria={"Criterion": {"type": {"Eq": ["CryptoCurrency:EC2/BitcoinTool.B!DNS"]}}})["FindingIds"] or ["none"],
-) and "archived")(client("guardduty", "security")))
-
 report = {
     "run_at": now.isoformat(timespec="seconds"),
     "partition": "aws-us-gov",

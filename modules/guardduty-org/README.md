@@ -77,8 +77,6 @@ module "guardduty_org" {
   account was designated before this module ran, import its detector
   instead:
   `terraform import module.guardduty_org.aws_guardduty_detector.this <detector-id>`.
-  A module-level `depends_on` on the designation still plans, but only
-  works when the account has no detector yet.
 - Upgrading from a release that used the `datasources` block adds six
   feature resources to the plan. The protections are already on, so
   nothing changes in the account.
