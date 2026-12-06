@@ -38,6 +38,24 @@ module "org_cloudtrail" {
   and log file validation stay on. S3 data events stay on unless
   `log_s3_data_events = false`.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06: 20 resources. Every ARN used
+  `arn:aws-us-gov:`, and CloudWatch Logs used its regional principal
+  `logs.us-gov-west-1.amazonaws.com`.
+- No input changes are needed. ARNs come from `data.aws_partition`.
+- The organization must have CloudTrail trusted access enabled
+  (`cloudtrail.amazonaws.com` among the enabled service principals).
+- The all-S3 data event selector renders as `arn:aws-us-gov:s3`. AWS
+  documents no partial-ARN form for GovCloud, and CloudTrail checks it
+  only when the trail is created, so a plan cannot prove it.
+- Cost: if the organization already has an org trail, this one bills a
+  second, paid copy of management events. S3 data events are on by
+  default (`log_s3_data_events = true`) and also bill. For a central log
+  archive, see "Bring your own bucket and key" above.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -48,6 +66,7 @@ module "org_cloudtrail" {
 | enable_sns_notifications | Create the SNS topic CloudTrail notifies on each log file delivery. Set false when nothing subscribes to it. | `bool` | `true` | no |
 | existing_bucket_name | Name of an existing S3 bucket (for example a central log-archive bucket in another account) to deliver the trail to. The module then creates no trail bucket and no access log bucket. That bucket's policy must already let cloudtrail.amazonaws.com run s3:GetBucketAcl and s3:PutObject for this trail (pin aws:SourceArn) and deny non-TLS requests, and the bucket must keep its own versioning, access logging and lifecycle rules. null (the default) creates the buckets. Set it on a new deployment. On an existing one, switching makes Terraform delete what the module created before, and a KMS key pending deletion can no longer decrypt the logs it protected: first take the old resources out of this module's state (a removed block with destroy = false) and manage or migrate them elsewhere. | `string` | `null` | no |
 | existing_kms_key_arn | ARN of an existing customer-managed KMS key (key/..., not an alias) to encrypt the trail, and the CloudWatch log group and SNS topic when those are on. The module then creates no key. Its key policy must let cloudtrail.amazonaws.com use it for this trail (aws:SourceArn), and the regional CloudWatch Logs service when enable_cloudwatch_logs is true. null (the default) creates a rotating CMK. Set it on a new deployment. On an existing one, switching makes Terraform delete what the module created before, and a KMS key pending deletion can no longer decrypt the logs it protected: first take the old resources out of this module's state (a removed block with destroy = false) and manage or migrate them elsewhere. | `string` | `null` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | CloudWatch Logs retention. Moderate baseline typically expects >= 90 days readily available plus 1 year total; High baseline commonly expects 3+ years total retention — confirm against your SSP. Must be a value CloudWatch Logs accepts; 0 keeps logs forever. | `number` | `365` | no |
 | log_s3_data_events | Record S3 object-level (data) events for every bucket in the organization (AU-2, AU-12). This can cost a lot in busy accounts; set false to log management events only and add targeted data events in a separate trail. | `bool` | `true` | no |
 | object_lock_mode | GOVERNANCE lets principals with s3:BypassGovernanceRetention remove a lock; COMPLIANCE lets no one, including root, until retention ends. | `string` | `"GOVERNANCE"` | no |

@@ -243,3 +243,60 @@ run "rejects_unknown_disabled_features" {
 
   expect_failures = [var.disabled_features]
 }
+
+run "govcloud_partition_arns" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.guardduty_findings_kms[0].json).Statement : s if s.Sid == "AllowRootAccountAdmin"]).Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    error_message = "The topic CMK policy must build the root ARN from the GovCloud partition."
+  }
+}
+
+run "accepts_the_delegated_admin_account" {
+  command = plan
+
+  variables {
+    delegated_admin_account_id = "123456789012"
+  }
+}
+
+run "rejects_running_outside_the_delegated_admin_account" {
+  command = plan
+
+  variables {
+    delegated_admin_account_id = "999999999999"
+  }
+
+  expect_failures = [aws_guardduty_organization_configuration.this]
+}
+
+run "kms_deletion_window_can_be_shortened" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.guardduty_findings[0].deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

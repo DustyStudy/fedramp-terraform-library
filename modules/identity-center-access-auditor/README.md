@@ -99,7 +99,18 @@ module "identity_center_access_auditor" {
 }
 ```
 
-Works the same in GovCloud.
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. Deploy it in the management
+account (or the delegated administrator) in the region where Identity
+Center runs; in the test org that is `us-gov-west-1`. Read-only calls with
+FIPS on resolved to `sso.us-gov-west-1`, `identitystore.us-gov-west-1`,
+`iam.us-gov`, `organizations.us-gov-west-1` and `sns.us-gov-west-1`
+(all `.amazonaws.com`). The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Control mapping
 
@@ -118,6 +129,7 @@ Detective only: a human still does the review and the right-sizing.
 | code_signing_config_arn | Optional ARN of an existing aws_lambda_code_signing_config to enforce on this function. Leave null to skip. | `string` | `null` | no |
 | escalation_actions | IAM and Identity Center actions flagged when a permission set's inline policy allows them on a resource that contains "*". Action patterns in the policy (such as "iam:Put*") are matched against this list. Leave null for the Lambda's built-in list: policy edits, policy versions, trust policy edits, permissions boundary changes, access keys and login profiles, iam:PassRole, and permission set changes. | `list(string)` | `null` | no |
 | flag_direct_user_assignments | Flag account assignments made directly to a user rather than a group. Assignments should generally flow through groups so access can be reasoned about and rotated as people change teams. | `bool` | `true` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"identity-center-access-auditor"` | no |
 | notification_email | Optional email address to subscribe to the SNS topic. Leave empty to skip. | `string` | `""` | no |
 | report_unused_permission_sets | Include permission sets provisioned to zero accounts as an informational addendum whenever the audit already has other findings to report. This never triggers a notification by itself. | `bool` | `true` | no |

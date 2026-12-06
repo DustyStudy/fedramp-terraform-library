@@ -11,16 +11,22 @@ module "org_cloudtrail" {
 }
 
 # Both designations are per region: this covers the provider's region.
+# Designating an account creates a GuardDuty detector in it, and the
+# module's aws_guardduty_detector then fails as already existing. So the
+# module creates the detector first, the designation follows, and the
+# module's organization configuration waits for it via
+# delegated_admin_account_id.
 resource "aws_guardduty_organization_admin_account" "security" {
   admin_account_id = var.security_account_id
+
+  depends_on = [module.guardduty_org.detector_id]
 }
 
 module "guardduty_org" {
   source    = "../../modules/guardduty-org"
   providers = { aws = aws.security }
 
-  # The organization configuration fails until the designation exists.
-  depends_on = [aws_guardduty_organization_admin_account.security]
+  delegated_admin_account_id = aws_guardduty_organization_admin_account.security.id
 }
 
 # Designating an account turns Security Hub on in it, and the module's
@@ -52,6 +58,8 @@ module "org_governance" {
   source                         = "../../modules/org-governance"
   target_ou_or_account_ids       = var.target_ou_or_account_ids
   authorized_security_admin_arns = var.authorized_security_admin_arns
+  enable_ai_opt_out_policy       = var.enable_ai_opt_out_policy
+  enable_backup_policy           = var.enable_backup_policy
 }
 
 # CIS/Security Hub CloudWatch alarms on the org trail's log group. This

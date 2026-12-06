@@ -265,9 +265,22 @@ An existing read-only audit role works too, if it allows
 `ram:GetResourceShares` and `ram:GetResourceShareAssociations` and trusts
 the Lambda role.
 
-Works the same in GovCloud. `use_fips_endpoint` defaults to `true`; every
-API it calls resolves to a FIPS endpoint in us-east-1, us-east-2 and
-us-west-2. Check the regions you list in `regions` if you add others.
+`use_fips_endpoint` defaults to `true`. In commercial AWS every API it calls
+resolves to a FIPS endpoint in us-east-1, us-east-2 and us-west-2. Check the
+regions you list in `regions` if you add others.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. Set `regions` to GovCloud regions, for example
+`["us-gov-west-1", "us-gov-east-1"]`. FIPS endpoints for STS, IAM, Lambda, RAM, Organizations and SNS were
+checked for `us-gov-west-1`. With FIPS on, IAM resolves to `iam.us-gov.amazonaws.com`, Lambda to
+`lambda-fips.us-gov-west-1.amazonaws.com`, and the others to their regional
+`us-gov-west-1` hosts, which are the FIPS endpoints in that partition.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Control mapping
 
@@ -285,6 +298,7 @@ Detective only: a human still decides what to change.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | code_signing_config_arn | Optional ARN of an existing aws_lambda_code_signing_config to enforce on this function. Leave null to skip. | `string` | `null` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | member_role_name | Name of a read-only role to assume in every other active account of the organization. Empty scans only the account the module is deployed in. The role must trust this module's Lambda role (output lambda_role_arn) and allow the actions in output member_role_policy_json. | `string` | `""` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"trust-policy-auditor"` | no |
 | notification_email | Optional email address to subscribe to the SNS topic. Leave empty to skip. | `string` | `""` | no |

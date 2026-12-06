@@ -51,6 +51,27 @@ enables Config recording without a conformance pack.
   exclusion strategy, which records global IAM types in every region:
   exclude them in all but one region.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0): 20 to add.
+  Every ARN was in the `aws-us-gov` partition, and the default bucket was
+  `aws-config-<account>-us-gov-west-1`.
+- No input changes are needed. ARNs come from `data.aws_partition`.
+  `AWS_ConfigRole` exists under `arn:aws-us-gov:iam::aws:policy/service-role/`.
+- The conformance pack is a custom pack: AWS deploys the template exactly
+  as written. Only managed packs drop rules a region does not support. If
+  you start from the commercial FedRAMP Moderate sample, check each rule's
+  `SourceIdentifier` against AWS Config rule availability in your GovCloud
+  region and remove the missing ones first. This list was not checked
+  here. Put `template_s3_uri` in a bucket in the same GovCloud partition.
+- Not GovCloud-specific: if an SCP such as the aws-org-guardrails
+  scp-baseline `ProtectAuditLogging` statement denies
+  `config:PutConfigurationRecorder`, `PutDeliveryChannel` and the matching
+  deletes, create and delete this module's recorder and delivery channel
+  as a principal that SCP exempts.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -64,6 +85,7 @@ enables Config recording without a conformance pack.
 | existing_bucket_name | Name of an existing S3 bucket (for example a central log-archive bucket in another account) for Config delivery. The module then creates no Config bucket and no access log bucket. That bucket's policy must let config.amazonaws.com (or this account's recorder role) run s3:GetBucketAcl, s3:ListBucket and s3:PutObject under [s3_key_prefix/]AWSLogs/<account>/Config/ and deny non-TLS requests. null (the default) creates the buckets. Don't set config_bucket_name with it. Set it on a new deployment. On an existing one, switching makes Terraform delete what the module created before, and a KMS key pending deletion can no longer decrypt the logs it protected: first take the old resources out of this module's state (a removed block with destroy = false) and manage or migrate them elsewhere. | `string` | `null` | no |
 | existing_kms_key_arn | ARN of an existing customer-managed KMS key (key/..., not an alias) for Config delivery. The module then creates no key. Its key policy must let config.amazonaws.com (or this account's recorder role) use it for kms:GenerateDataKey and kms:Decrypt. null (the default) creates a rotating CMK. Set it on a new deployment. On an existing one, switching makes Terraform delete what the module created before, and a KMS key pending deletion can no longer decrypt the logs it protected: first take the old resources out of this module's state (a removed block with destroy = false) and manage or migrate them elsewhere. | `string` | `null` | no |
 | include_global_resource_types | Record global resources such as IAM users and roles. When deploying to several regions, set true in one region only, or each region records duplicates. | `bool` | `true` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | recording_frequency | How often the recorder records changes: CONTINUOUS (every change) or DAILY (one configuration item per changed resource per day; cheaper for low-change accounts). null (the default) leaves the recording mode as it is, which is CONTINUOUS for a new recorder. | `string` | `null` | no |
 | retention_days | Days to keep Config history and snapshots in S3 (and the bucket's access logs) before they expire. High baseline commonly expects 3+ years: confirm against your SSP. Must be more than 90, when objects move to Standard-IA. | `number` | `365` | no |
 | s3_key_prefix | Prefix Config writes under in the bucket, for example "config" in a shared log-archive bucket. null (the default) writes at the bucket root. | `string` | `null` | no |

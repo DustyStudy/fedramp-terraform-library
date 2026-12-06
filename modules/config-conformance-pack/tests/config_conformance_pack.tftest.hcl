@@ -20,7 +20,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-east-1"
+    region = "us-east-1"
   }
 }
 
@@ -313,4 +313,60 @@ run "rejects_question_mark_in_prefix" {
   }
 
   expect_failures = [var.s3_key_prefix]
+}
+
+run "govcloud_arns_use_the_aws_us_gov_partition" {
+  command = plan
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.config_kms[0].json).Statement : s if s.Sid == "AllowConfigServiceEncrypt"]).Condition.ArnLike["aws:SourceArn"] == "arn:aws-us-gov:config:us-gov-west-1:123456789012:*"
+    error_message = "The Config key grant must use the aws-us-gov partition and region in GovCloud."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.config_recorder_managed.policy_arn == "arn:aws-us-gov:iam::aws:policy/service-role/AWS_ConfigRole"
+    error_message = "The AWS_ConfigRole managed policy ARN must use the aws-us-gov partition."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.config[0].bucket == "aws-config-123456789012-us-gov-west-1"
+    error_message = "The default bucket name must use the GovCloud region."
+  }
+}
+
+run "kms_key_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.config[0].deletion_window_in_days == 7
+    error_message = "kms_key_deletion_window_in_days must set the deletion window of every module KMS key."
+  }
+}
+
+run "rejects_fractional_kms_key_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
 }

@@ -53,3 +53,15 @@ variable "authorized_security_admin_arns" {
   default     = []
   description = "IAM role/user ARNs exempted from the S3 Object Lock protection statement in org-governance's SCP (e.g. your break-glass or security-admin role). Leave empty and legitimate retention management gets denied too — see modules/org-governance/README.md."
 }
+
+variable "enable_ai_opt_out_policy" {
+  description = "Passed to org-governance: create the AI services opt-out policy. null (default) means on, except in aws-us-gov, where GovCloud organizations lack the policy type."
+  type        = bool
+  default     = null
+}
+
+variable "enable_backup_policy" {
+  description = "Passed to org-governance: create the AWS Backup policy. null (default) means on, except in aws-us-gov, where GovCloud organizations lack the policy type."
+  type        = bool
+  default     = null
+}

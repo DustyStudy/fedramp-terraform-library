@@ -6,7 +6,12 @@ variable "environment" {
 variable "scope" {
   type        = string
   default     = "REGIONAL"
-  description = "REGIONAL for ALB/API Gateway or CLOUDFRONT for edge distribution"
+  description = "REGIONAL for ALB/API Gateway or CLOUDFRONT for edge distribution. CLOUDFRONT is commercial-partition only (us-east-1); AWS GovCloud (US) supports REGIONAL only."
+
+  validation {
+    condition     = contains(["REGIONAL", "CLOUDFRONT"], var.scope)
+    error_message = "scope must be REGIONAL or CLOUDFRONT."
+  }
 }
 
 variable "rate_limit_threshold" {
@@ -40,5 +45,15 @@ variable "rule_action_overrides" {
       "AWSManagedRulesAmazonIpReputationList",
     ], g)])
     error_message = "rule_action_overrides keys must be rule groups this module deploys: AWSManagedRulesCommonRuleSet, AWSManagedRulesKnownBadInputsRuleSet, AWSManagedRulesSQLiRuleSet, AWSManagedRulesAmazonIpReputationList."
+  }
+}
+
+variable "kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.kms_key_deletion_window_in_days >= 7 && var.kms_key_deletion_window_in_days <= 30 && floor(var.kms_key_deletion_window_in_days) == var.kms_key_deletion_window_in_days
+    error_message = "kms_key_deletion_window_in_days must be a whole number between 7 and 30."
   }
 }

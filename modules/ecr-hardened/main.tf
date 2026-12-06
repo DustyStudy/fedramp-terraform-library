@@ -8,14 +8,12 @@ data "aws_partition" "current" {}
 
 # Customer-Managed KMS Key for ECR Image Encryption (FedRAMP SC-13/SC-28)
 #
-# Note: unlike CloudWatch Logs, ECR image push/pull operations authorize
-# through the calling IAM principal (the developer, CI/CD role, or task
-# execution role doing docker push/pull) rather than through a fixed
-# service-principal grant on the key. Whoever needs to push or pull images
-# from this repository must have kms:GenerateDataKey/kms:Decrypt on this
-# key — via an IAM identity policy on their own role, or an additional
-# statement here — which this module doesn't grant on its own since it
-# doesn't know which principals need access.
+# Push and pull principals need no KMS permissions: ECR adds grants to this key
+# when the repository is created and uses them to encrypt and decrypt layers
+# (AWS ECR user guide, "Encryption at rest"). The role that creates or deletes
+# the repository (the one running Terraform) needs kms:CreateGrant,
+# kms:RetireGrant and kms:DescribeKey; the account-root statement below lets
+# its IAM policy grant them.
 data "aws_iam_policy_document" "ecr_kms" {
   #checkov:skip=CKV_AWS_109:KMS administrative operations require root account wildcard
   #checkov:skip=CKV_AWS_111:KMS key management requires constrained write access
@@ -34,7 +32,7 @@ data "aws_iam_policy_document" "ecr_kms" {
 
 resource "aws_kms_key" "ecr" {
   description             = "KMS CMK for FedRAMP ECR Image Repository Encryption"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.ecr_kms.json
 }

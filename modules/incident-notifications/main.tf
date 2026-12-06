@@ -52,7 +52,7 @@ data "aws_iam_policy_document" "incident_notifications_kms" {
 
 resource "aws_kms_key" "incident_notifications" {
   description             = "KMS key for the security incident notification SNS topic"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.incident_notifications_kms.json
 }

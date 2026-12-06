@@ -60,7 +60,7 @@ data "aws_iam_policy_document" "cis_alarms_kms" {
 
 resource "aws_kms_key" "cis_alarms" {
   description             = "KMS key for the CIS benchmark alarm SNS topic"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.cis_alarms_kms.json
 }

@@ -31,7 +31,7 @@ module "org_scp_boundary" {
   `optional`. Turn it on after Security Hub control EC2.8 (instances use
   IMDSv2) reports clean.
 - The SCP is submitted as minified JSON and the plan fails if it exceeds
-  the 5,120-character SCP limit. Each `exempt_principal_arns` entry is
+  the 10,240-character SCP limit. Each `exempt_principal_arns` entry is
   rendered three times, so prefer a few wildcard ARNs over many exact ones.
 
 - `DenyMfaRemovalWithoutMfa` denies `iam:DeactivateMFADevice` and
@@ -65,13 +65,25 @@ module "org_scp_boundary" {
   policy name — the boundary logic itself doesn't change between
   Moderate and High, only the naming.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints (`use_fips_endpoint = true`) on 2026-12-06.
+- With `approved_regions` unset, the region lock allows `us-gov-west-1`
+  and `us-gov-east-1`. ARNs in the SCP use `arn:aws-us-gov:`.
+- Write `exempt_principal_arns` with `arn:aws-us-gov:`, for example
+  `arn:aws-us-gov:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AccountAdmin_*`.
+- The 10,240-character SCP limit is the same. The GovCloud organization's
+  service quota reports 10240.
+- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | approved_regions | Regions the SCP allows. null (the default) picks them from the partition the provider runs in: us-gov-west-1 and us-gov-east-1 in GovCloud, us-east-1 and us-west-2 elsewhere. A list must be non-empty and belong to that partition (only us-gov-* regions in GovCloud, none of them outside it), or the plan fails: a region lock naming another partition's regions denies every regional action in the targets. | `list(string)` | `null` | no |
-| exempt_principal_arns | IAM role ARNs (wildcards allowed, e.g. an Identity Center permission set role "arn:<partition>:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*") that the security-service, account-baseline and MFA-removal denies do not apply to. Without one, nobody in a member account, including your deployment pipeline, can create the S3 account public access block, enable GuardDuty features or delete a KMS key once the SCP is attached. Roles that reset users' MFA devices must be listed here: federated/SSO sessions never satisfy the MFA condition. Each ARN is rendered three times in the SCP, which is capped at 5,120 characters. | `list(string)` | `[]` | no |
+| exempt_principal_arns | IAM role ARNs (wildcards allowed, e.g. an Identity Center permission set role "arn:<partition>:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*") that the security-service, account-baseline and MFA-removal denies do not apply to. Without one, nobody in a member account, including your deployment pipeline, can create the S3 account public access block, enable GuardDuty features or delete a KMS key once the SCP is attached. Roles that reset users' MFA devices must be listed here: federated/SSO sessions never satisfy the MFA condition. Each ARN is rendered three times in the SCP, which is capped at 10,240 characters. | `list(string)` | `[]` | no |
 | policy_name | Name of the SCP | `string` | `"fedramp-authorization-boundary-scp"` | no |
 | require_imdsv2 | Add statements that deny launching an EC2 instance without IMDSv2 (HttpTokens = required) and deny switching an instance back to IMDSv1. Off by default: turning it on breaks any launch template, AMI pipeline or tool that still sets HttpTokens to optional. | `bool` | `false` | no |
 | target_ou_or_account_ids | List of Organizational Units or Account IDs to attach this SCP | `list(string)` | `[]` | no |

@@ -1,6 +1,6 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
 }
 
@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "flow_logs_kms" {
 
 resource "aws_kms_key" "flow_logs" {
   description             = "KMS Key for VPC Flow Logs CloudWatch Log Group"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.flow_logs_kms.json
 }
@@ -349,9 +349,10 @@ resource "aws_network_acl" "database" {
 # The default list is GSocket's relay network and download hosts; attackers have
 # used GSocket to keep access to Linux web servers after the entry flaw was patched.
 resource "aws_route53_resolver_firewall_domain_list" "blocked" {
-  count   = var.enable_dns_firewall ? 1 : 0
-  name    = "${var.environment}-blocked-c2-domains"
-  domains = var.dns_firewall_blocked_domains
+  count = var.enable_dns_firewall ? 1 : 0
+  name  = "${var.environment}-blocked-c2-domains"
+  # AWS stores each domain fully qualified; adding the dot here stops a perpetual diff.
+  domains = [for d in var.dns_firewall_blocked_domains : endswith(d, ".") ? d : "${d}."]
 }
 
 resource "aws_route53_resolver_firewall_rule_group" "this" {

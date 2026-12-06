@@ -5,7 +5,9 @@ locals {
   approved_regions = var.approved_regions != null ? var.approved_regions : (local.govcloud ? ["us-gov-west-1", "us-gov-east-1"] : ["us-east-1", "us-west-2"])
 
   # Minified: the data source's indentation counts toward the
-  # 5,120-character SCP limit.
+  # 10,240-character SCP limit (Organizations quota, including whitespace:
+  # https://docs.aws.amazon.com/organizations/latest/userguide/org_troubleshoot_policies.html;
+  # the GovCloud org's service quota also reports 10240).
   scp_content = jsonencode(jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json))
 }
 
@@ -232,8 +234,8 @@ resource "aws_organizations_policy" "fedramp_boundary" {
     }
 
     precondition {
-      condition     = length(local.scp_content) <= 5120
-      error_message = "The SCP is ${length(local.scp_content)} characters; Organizations rejects anything over 5,120. exempt_principal_arns is rendered in three statements: list fewer or shorter ARNs (use wildcards)."
+      condition     = length(local.scp_content) <= 10240
+      error_message = "The SCP is ${length(local.scp_content)} characters; Organizations rejects anything over 10,240. exempt_principal_arns is rendered in three statements: list fewer or shorter ARNs (use wildcards)."
     }
   }
 }

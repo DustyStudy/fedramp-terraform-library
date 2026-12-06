@@ -58,3 +58,6 @@ Thumbs.db
 probe-inputs.json
 dataplane-inputs.json
 proof/member/dataplane/db-client.zip
+
+# member-network probe Lambda build artifact
+proof/govcloud/member-network/.net_probe.zip

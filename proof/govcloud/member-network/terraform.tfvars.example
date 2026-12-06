@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored) and fill in the test org's dev account.
+dev_account_id = "000011112222"
+
+# Defaults; change only if needed.
+# dev_profile        = "govcloud-dev-admin"
+# rds_instance_class = "db.t4g.micro"

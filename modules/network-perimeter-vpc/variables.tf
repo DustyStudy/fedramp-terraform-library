@@ -75,7 +75,7 @@ variable "enable_dns_firewall" {
 }
 
 variable "dns_firewall_blocked_domains" {
-  description = "Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io)."
+  description = "Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. A trailing dot is optional; the module adds one, as AWS stores it. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io)."
   type        = list(string)
   default     = ["gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io"]
 
@@ -89,4 +89,14 @@ variable "dns_firewall_mutation_protection" {
   description = "Stop the DNS Firewall association from being changed or removed. AWS refuses to remove a protected association, so to turn the firewall off or destroy the module, apply with this set to false first."
   type        = bool
   default     = true
+}
+
+variable "kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.kms_key_deletion_window_in_days >= 7 && var.kms_key_deletion_window_in_days <= 30 && floor(var.kms_key_deletion_window_in_days) == var.kms_key_deletion_window_in_days
+    error_message = "kms_key_deletion_window_in_days must be a whole number between 7 and 30."
+  }
 }

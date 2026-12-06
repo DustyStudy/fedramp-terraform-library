@@ -286,3 +286,46 @@ run "rejects_pattern_over_1024_characters" {
 
   expect_failures = [aws_cloudwatch_log_metric_filter.secret_reads]
 }
+
+run "rejects_missing_log_group_name" {
+  command = plan
+
+  variables {
+    cloudtrail_log_group_name = null
+  }
+
+  expect_failures = [var.cloudtrail_log_group_name]
+}
+
+run "rejects_empty_log_group_name" {
+  command = plan
+
+  variables {
+    cloudtrail_log_group_name = " "
+  }
+
+  expect_failures = [var.cloudtrail_log_group_name]
+}
+
+run "kms_deletion_window_can_be_shortened" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.cis_alarms.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

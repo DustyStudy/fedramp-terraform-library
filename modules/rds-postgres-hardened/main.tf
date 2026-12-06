@@ -1,6 +1,6 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
 
   log_exports = ["postgresql", "upgrade"]
@@ -48,7 +48,7 @@ data "aws_iam_policy_document" "rds_kms" {
 
 resource "aws_kms_key" "rds" {
   description             = "Dedicated KMS CMK for FedRAMP RDS Database Encryption"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.rds_kms.json
 }

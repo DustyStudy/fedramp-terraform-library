@@ -12,10 +12,22 @@ are paraphrased. On top of the CIS 14 the module adds two MFA-change alarms
 
 ```hcl
 module "logging_monitoring" {
-  source                    = "../../moderate/logging-monitoring"
+  source                    = "../../modules/logging-monitoring"
   cloudtrail_log_group_name = module.org_cloudtrail.log_group_name
 }
 ```
+
+**Where to deploy.** The metric filters attach to an existing CloudWatch
+Logs group, and a filter only sees log groups in its own account and
+region. Deploy this module in the account and region that hold the
+trail's log group. For an organization trail that is the management
+account, in the trail's home region. Before you deploy, the trail must
+deliver to CloudWatch Logs: use `modules/org-cloudtrail` with
+`enable_cloudwatch_logs = true` (the default), or turn on CloudWatch Logs
+delivery on your existing trail. A plan does not check that the log group
+exists; a missing group fails when the first metric filter is created.
+Deployed in a member account, the module sees only that account's own
+trail, if it has one.
 
 ## Control mapping
 
@@ -52,6 +64,21 @@ plan. The Identity Center alarm matches any non-read event from the
 event names, so confirm the match against your own CloudTrail the first time a
 user registers a device.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06: 37 resources (17 filters with 17
+  alarms, plus the KMS key, SNS topic and topic policy). Every ARN used
+  `arn:aws-us-gov:`.
+- No input changes are needed. ARNs come from `data.aws_partition`, and
+  `cloudwatch.amazonaws.com` is the same service principal in GovCloud.
+- The plan calls only STS, so it does not prove the Logs, CloudWatch, SNS
+  or KMS endpoints. Alarm delivery in GovCloud is not yet proven.
+- The same placement rule applies: deploy in the management account in
+  the trail's home region, after the org trail delivers to CloudWatch
+  Logs there.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -59,6 +86,7 @@ user registers a device.
 | ---- | ----------- | ---- | ------- | :------: |
 | cloudtrail_log_group_name | Name of the CloudWatch Logs log group receiving CloudTrail management events (the log_group_name output of modules/org-cloudtrail). | `string` | n/a | yes |
 | expected_secret_readers | CloudTrail principal ARNs (userIdentity.arn) that normally read secrets and parameters, e.g. "arn:<partition>:sts::<account>:assumed-role/app-role/*". Each entry may contain one "*" wildcard. For a role, use that assumed-role session form, not the IAM role ARN, which never appears in userIdentity.arn. When non-empty, the module alarms on secretsmanager GetSecretValue and ssm GetParameter, GetParameters, GetParametersByPath and GetParameterHistory by any other principal. The generated filter pattern must fit CloudWatch Logs' 1024-character limit, so prefer wildcards over long lists. Default empty creates no secret-read filter or alarm, because alerting on every read is too noisy. | `list(string)` | `[]` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 
 ## Outputs
 

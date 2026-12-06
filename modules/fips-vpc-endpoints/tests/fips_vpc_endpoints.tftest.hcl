@@ -13,8 +13,15 @@ provider "aws" {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-east-1"
   }
+}
+
+# The service lookup is a plan-time existence check against AWS; the tests
+# only check naming, so it is stubbed out.
+override_data {
+  target = data.aws_vpc_endpoint_service.interface
+  values = {}
 }
 
 variables {
@@ -29,11 +36,11 @@ run "fips_service_names" {
 
   assert {
     condition = toset([for e in aws_vpc_endpoint.fips_services : e.service_name]) == toset([
-      "com.amazonaws.us-gov-west-1.kms-fips",
-      "com.amazonaws.us-gov-west-1.ec2-fips",
-      "com.amazonaws.us-gov-west-1.sts-fips",
+      "com.amazonaws.us-east-1.kms-fips",
+      "com.amazonaws.us-east-1.ec2-fips",
+      "com.amazonaws.us-east-1.sts-fips",
     ])
-    error_message = "KMS, EC2 and STS must use their -fips endpoint services in the current region (SC-13)."
+    error_message = "Commercial defaults: KMS, EC2 and STS must use their -fips endpoint services in the current region (SC-13)."
   }
 
   assert {
@@ -43,7 +50,7 @@ run "fips_service_names" {
 
   assert {
     condition = toset([for e in aws_vpc_endpoint.standard_services : e.service_name]) == toset([
-      for svc in ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring"] : "com.amazonaws.us-gov-west-1.${svc}"
+      for svc in ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring"] : "com.amazonaws.us-east-1.${svc}"
     ])
     error_message = "The default SSM, ECR, logging and Secrets Manager endpoints must all be created."
   }
@@ -59,7 +66,7 @@ run "fips_service_names" {
   }
 
   assert {
-    condition     = aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway" && aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-gov-west-1.s3"
+    condition     = aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway" && aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-east-1.s3"
     error_message = "S3 must use a gateway endpoint in the current region."
   }
 }
@@ -94,4 +101,51 @@ run "extra_fips_services" {
     condition     = length(aws_vpc_endpoint.fips_services) == 2 && length(aws_vpc_endpoint.standard_services) == 0
     error_message = "The endpoint lists must drive the endpoints created."
   }
+}
+
+run "govcloud_defaults" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  assert {
+    condition = toset([for e in aws_vpc_endpoint.fips_services : e.service_name]) == toset([
+      for svc in ["kms-fips", "secretsmanager-fips", "ecr-fips.api", "ecr-fips.dkr"] : "com.amazonaws.us-gov-west-1.${svc}"
+    ])
+    error_message = "GovCloud defaults must use only -fips services that exist in us-gov-west-1 (no ec2-fips or sts-fips)."
+  }
+
+  assert {
+    condition = toset([for e in aws_vpc_endpoint.standard_services : e.service_name]) == toset([
+      for svc in ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring", "ec2", "sts"] : "com.amazonaws.us-gov-west-1.${svc}"
+    ])
+    error_message = "GovCloud defaults must add plain ec2 and sts endpoints and keep the standard endpoints for non-FIPS clients."
+  }
+
+  assert {
+    condition     = aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-gov-west-1.s3"
+    error_message = "S3 must use a gateway endpoint in the GovCloud region."
+  }
+}
+
+run "rejects_non_fips_name_in_fips_list" {
+  command = plan
+
+  variables {
+    fips_endpoint_services = ["ec2"]
+  }
+
+  expect_failures = [var.fips_endpoint_services]
 }

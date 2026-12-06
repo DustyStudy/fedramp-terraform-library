@@ -45,6 +45,11 @@ run "root_only_policy_without_key_users" {
     condition     = [for s in jsondecode(data.aws_iam_policy_document.cmk.json).Statement : s.Sid] == ["AllowRootAccountAdmin"]
     error_message = "With no admin or user roles the key policy must hold only the account-root statement."
   }
+
+  assert {
+    condition     = one(jsondecode(data.aws_iam_policy_document.cmk.json).Statement).Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    error_message = "The account-root principal must use the aws-us-gov partition."
+  }
 }
 
 run "key_users_can_grant_to_aws_services_only" {

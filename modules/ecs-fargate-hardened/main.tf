@@ -1,6 +1,6 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
 }
 
@@ -57,7 +57,7 @@ data "aws_iam_policy_document" "ecs_kms" {
 
 resource "aws_kms_key" "ecs" {
   description             = "KMS Key for ECS CloudWatch Logs Encryption"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.ecs_kms.json
 }

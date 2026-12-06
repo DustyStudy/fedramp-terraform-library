@@ -111,6 +111,17 @@ module "fips_vpc_endpoints" {
   apply once with `dns_firewall_mutation_protection = false`, then apply
   the removal.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0,
+  `enable_dns_firewall = true`, other inputs default): 28 to add. Every
+  ARN was in the `aws-us-gov` partition, and subnets went to
+  `us-gov-west-1a` and `us-gov-west-1b`.
+- No input changes are needed. The Route 53 Resolver DNS Firewall API
+  answers in `us-gov-west-1` and lists the AWS managed domain lists.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -120,12 +131,13 @@ module "fips_vpc_endpoints" {
 | availability_zones | Availability Zones for the subnets; subnet N of each tier goes in zone N. Null uses the region's available zones in name order. No subnet CIDR list may be longer than this list. | `list(string)` | `null` | no |
 | database_port | TCP port the database-tier network ACL allows from the application tier (5432 PostgreSQL, 3306 MySQL, 1433 SQL Server). | `number` | `5432` | no |
 | db_subnet_cidrs | n/a | `list(string)` | ```[ "10.100.100.0/24", "10.100.200.0/24" ]``` | no |
-| dns_firewall_blocked_domains | Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io). | `list(string)` | ```[ "gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io" ]``` | no |
+| dns_firewall_blocked_domains | Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. A trailing dot is optional; the module adds one, as AWS stores it. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io). | `list(string)` | ```[ "gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io" ]``` | no |
 | dns_firewall_mutation_protection | Stop the DNS Firewall association from being changed or removed. AWS refuses to remove a protected association, so to turn the firewall off or destroy the module, apply with this set to false first. | `bool` | `true` | no |
 | enable_database_nacl | Put the database subnets behind a network ACL that allows only the application-tier CIDRs on database_port, plus return traffic. Set false if something outside the application tier must reach the database tier, or the database tier must open connections itself. | `bool` | `true` | no |
 | enable_dns_firewall | Attach a Route 53 Resolver DNS Firewall rule group to the VPC that blocks dns_firewall_blocked_domains. | `bool` | `false` | no |
 | enable_internet_gateway | Attach an internet gateway and give the public tier a default route to it. Off by default: the library's org SCP denies internet gateways outside the egress account. | `bool` | `false` | no |
 | environment | n/a | `string` | `"fedramp"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | n/a | `number` | `365` | no |
 | nat_gateway_mode | NAT for application-tier egress: "none", "single" (one gateway in the first public subnet, shared by every application subnet) or "per_az" (one per public subnet, so losing a zone does not cut egress for the others). Anything but "none" needs enable_internet_gateway = true. | `string` | `"none"` | no |
 | public_subnet_cidrs | n/a | `list(string)` | ```[ "10.100.1.0/24", "10.100.2.0/24" ]``` | no |

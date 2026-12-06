@@ -90,22 +90,24 @@ variable "iam_user_exempt_principal_arns" {
 
 variable "enable_ai_opt_out_policy" {
   description = <<-EOT
-    Create and attach the AI services opt-out policy. Set false where the
-    organization can't enable the AISERVICES_OPT_OUT_POLICY type (AWS
-    GovCloud organizations don't offer it). Turning it off on an existing
+    Create and attach the AI services opt-out policy. null (the default)
+    turns it on in every partition except aws-us-gov: AWS GovCloud
+    organizations don't offer the AISERVICES_OPT_OUT_POLICY type. An
+    explicit true or false always wins. Turning it off on an existing
     deployment deletes the policy.
   EOT
   type        = bool
-  default     = true
+  default     = null
 }
 
 variable "enable_backup_policy" {
   description = <<-EOT
-    Create and attach the centralized AWS Backup policy. Set false where the
-    organization can't enable the BACKUP_POLICY type (AWS GovCloud
-    organizations don't offer it) or backups are managed per account.
+    Create and attach the centralized AWS Backup policy. null (the default)
+    turns it on in every partition except aws-us-gov: AWS GovCloud
+    organizations don't offer the BACKUP_POLICY type. Set false where
+    backups are managed per account. An explicit true or false always wins.
     Turning it off on an existing deployment deletes the policy.
   EOT
   type        = bool
-  default     = true
+  default     = null
 }

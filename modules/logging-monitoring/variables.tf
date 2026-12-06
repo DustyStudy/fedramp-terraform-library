@@ -1,6 +1,12 @@
 variable "cloudtrail_log_group_name" {
   type        = string
   description = "Name of the CloudWatch Logs log group receiving CloudTrail management events (the log_group_name output of modules/org-cloudtrail)."
+
+  # org-cloudtrail's log_group_name output is null when enable_cloudwatch_logs = false.
+  validation {
+    condition     = try(trimspace(var.cloudtrail_log_group_name) != "", false)
+    error_message = "cloudtrail_log_group_name must be set to the CloudTrail log group name (this check cannot confirm the group exists). It is null when org-cloudtrail runs with enable_cloudwatch_logs = false; turn that on or pass the trail's log group name."
+  }
 }
 
 variable "expected_secret_readers" {
@@ -27,5 +33,15 @@ variable "expected_secret_readers" {
   validation {
     condition     = alltrue([for p in var.expected_secret_readers : !can(regex(":iam::[^:]*:role/", p))])
     error_message = "IAM role ARNs never match CloudTrail userIdentity.arn, so every read would alarm. Use the session form arn:<partition>:sts::<account>:assumed-role/<RoleName>/* instead."
+  }
+}
+
+variable "kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.kms_key_deletion_window_in_days >= 7 && var.kms_key_deletion_window_in_days <= 30 && floor(var.kms_key_deletion_window_in_days) == var.kms_key_deletion_window_in_days
+    error_message = "kms_key_deletion_window_in_days must be a whole number between 7 and 30."
   }
 }

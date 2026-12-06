@@ -9,8 +9,9 @@ variable "vpc_cidr" {
 }
 
 variable "availability_zones" {
-  type    = list(string)
-  default = ["us-east-1a", "us-east-1b"]
+  type        = list(string)
+  default     = null
+  description = "Availability Zones for the subnets. Null (the default) lets network-perimeter-vpc use the region's zones, which works in any region and partition."
 }
 
 variable "public_subnet_cidrs" {

@@ -60,3 +60,28 @@ run "rejects_length_below_nist_floor" {
 
   expect_failures = [var.minimum_password_length]
 }
+
+# The module has no ARNs or partition data; this run only shows it plans the
+# same against a GovCloud region.
+provider "aws" {
+  alias                       = "govcloud"
+  region                      = "us-gov-west-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+
+run "plans_in_govcloud" {
+  command = plan
+
+  providers = {
+    aws = aws.govcloud
+  }
+
+  assert {
+    condition     = aws_iam_account_password_policy.this.minimum_password_length == 15 && aws_iam_account_password_policy.this.password_reuse_prevention == 24
+    error_message = "The GovCloud plan must keep the NIST defaults."
+  }
+}

@@ -3,8 +3,13 @@
 # Organizations management account (this account inherits org-wide
 # GuardDuty/Security Hub auto-enrollment and the org-governance/
 # org-scp-boundary SCPs from there — nothing here re-creates those).
-# The role applying this root must be in that root's
-# exempt_principal_arns, or the SCP denies s3:PutAccountPublicAccessBlock.
+# The role applying (and destroying) this root must be exempt in whatever
+# SCP set the org actually uses: org-scp-boundary's exempt_principal_arns,
+# or the exemptions of another SCP set such as aws-org-guardrails. Without
+# it, org-scp-boundary blocks s3:PutAccountPublicAccessBlock at apply and
+# config:DeleteConfigurationRecorder/DeleteDeliveryChannel at destroy;
+# aws-org-guardrails also blocks config:PutConfigurationRecorder/
+# PutDeliveryChannel at apply and access-analyzer:DeleteAnalyzer at destroy.
 # See ../README.md for the two duplicate-resource conflicts this
 # composition surfaced and why the choices below avoid them.
 

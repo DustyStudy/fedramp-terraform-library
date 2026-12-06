@@ -71,3 +71,57 @@ run "log_delivery_key_grant_is_scoped_to_this_account" {
     error_message = "The log-delivery grant on the key must carry both source conditions."
   }
 }
+
+run "govcloud_arns_and_bucket_names" {
+  command = plan
+
+  variables {
+    vpc_id = "vpc-0a5c93c241c2cd7d7"
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = aws_s3_bucket.flow_log.bucket == "vpc-flow-logs-123456789012-us-gov-west-1-vpc-0a5c93c241c2cd7d7" && length(aws_s3_bucket.flow_log.bucket) <= 63
+    error_message = "The flow log bucket name must use the GovCloud region and fit S3's 63-character limit."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(data.aws_iam_policy_document.flow_log_kms.json).Statement :
+      try(s.Condition.ArnLike["aws:SourceArn"], "") == "arn:aws-us-gov:logs:us-gov-west-1:123456789012:*"
+      if try(s.Principal.Service, "") == "delivery.logs.amazonaws.com"
+    ])
+    error_message = "The log-delivery key grant must use the aws-us-gov partition and region."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(data.aws_iam_policy_document.flow_log_kms.json).Statement :
+      try(s.Principal.AWS, "") == "arn:aws-us-gov:iam::123456789012:root"
+    ])
+    error_message = "The key's account-root statement must use the aws-us-gov partition."
+  }
+}
+
+run "rejects_malformed_vpc_id" {
+  command = plan
+
+  variables {
+    vpc_id = "vpc-0a5c93c241c2cd7d7-extra"
+  }
+
+  expect_failures = [var.vpc_id]
+}

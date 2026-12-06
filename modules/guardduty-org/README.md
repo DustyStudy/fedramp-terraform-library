@@ -11,6 +11,24 @@ module "guardduty_org" {
 }
 ```
 
+With the designation in the same root (management account provider for
+the designation, delegated administrator provider for the module):
+
+```hcl
+resource "aws_guardduty_organization_admin_account" "security" {
+  admin_account_id = var.security_account_id
+
+  depends_on = [module.guardduty_org.detector_id]
+}
+
+module "guardduty_org" {
+  source    = "../../modules/guardduty-org"
+  providers = { aws = aws.security }
+
+  delegated_admin_account_id = aws_guardduty_organization_admin_account.security.id
+}
+```
+
 ## Control mapping
 
 | Rev5 | 20x KSI |
@@ -49,11 +67,49 @@ module "guardduty_org" {
   keep that.
 - The organization configuration only works in the delegated
   administrator account, after the management account has created
-  `aws_guardduty_organization_admin_account`. See
-  `examples/management-account-baseline` for both in one root.
+  `aws_guardduty_organization_admin_account`. Designating an account also
+  creates a detector in it, which makes this module's
+  `aws_guardduty_detector` fail as already existing, so create the
+  detector first and designate second: have the designation `depends_on`
+  this module's `detector_id` output and pass its `id` back in as
+  `delegated_admin_account_id` (see Usage).
+  `examples/management-account-baseline` does exactly that. If the
+  account was designated before this module ran, import its detector
+  instead:
+  `terraform import module.guardduty_org.aws_guardduty_detector.this <detector-id>`.
 - Upgrading from a release that used the `datasources` block adds six
   feature resources to the plan. The protections are already on, so
   nothing changes in the account.
+
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06. With the defaults the plan had 17
+  resources, all five protections `ENABLED`, and every ARN in the
+  `aws-us-gov` partition.
+- No input changes are needed. ARNs come from `data.aws_partition`, and
+  `events.amazonaws.com` is the same service principal in GovCloud.
+- The AWS GovCloud GuardDuty page and the GuardDuty region page list no
+  protection plan as unavailable in GovCloud, and the GovCloud page
+  documents Runtime Monitoring setup there. So no feature is guarded off
+  by default. Feature names were not yet checked against a live GovCloud
+  detector. The GovCloud page does list differences, none of
+  which change this module's inputs: some EKS and IAM finding types,
+  entity lists and member invitation emails are missing, and Malware
+  Protection skips Marketplace instances. See
+  [GuardDuty in AWS GovCloud (US)](https://docs.aws.amazon.com/govcloud-us/latest/UserGuide/govcloud-guardduty.html).
+- GuardDuty, EventBridge and SNS have no `-fips` hostnames in
+  `us-gov-west-1`. With `use_fips_endpoint = true` the SDK uses their
+  standard GovCloud endpoints; KMS uses `kms-fips`.
+- Run it in the GuardDuty delegated administrator account, not the
+  management account, after the management account has created
+  `aws_guardduty_organization_admin_account`.
+- The live GovCloud proof (2026-12-06) hit the bootstrap order above:
+  the designation created a detector, so the proof needed a targeted
+  apply of `module.guardduty_org.aws_guardduty_detector.this` before the
+  designation. The `delegated_admin_account_id` ordering in Usage avoids
+  that.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
@@ -64,9 +120,11 @@ module "guardduty_org" {
 | auto_enable | Deprecated: AWS provider v6 removed the auto_enable argument. Use auto_enable_organization_members instead. Kept so existing callers still plan; false must be paired with auto_enable_organization_members = "NONE". | `bool` | `true` | no |
 | auto_enable_organization_features | Which member accounts get each protection (S3, EKS audit logs, EBS malware scanning and additional_features): ALL, NEW or NONE. null (the default) follows auto_enable_organization_members. Before this variable existed the module always used NEW, so with members set to ALL existing accounts got a detector but no protections; set "NEW" to keep that. | `string` | `null` | no |
 | auto_enable_organization_members | GuardDuty auto-enablement for member accounts: NEW (accounts that join later; matches the old auto_enable = true behavior), ALL (existing members too), or NONE. | `string` | `"NEW"` | no |
+| delegated_admin_account_id | Account ID of the GuardDuty delegated administrator. Pass aws_guardduty_organization_admin_account.<name>.id when the same root designates it: the organization configuration then waits for the designation, and the plan fails if this module's provider is not that account. The detector is still created first, which the designation needs to not collide with (designating an account creates a detector in it). null skips both. | `string` | `null` | no |
 | disabled_features | GuardDuty protections to turn off explicitly: status DISABLED on this detector and auto-enable NONE for member accounts. GuardDuty turns some protections on by itself for a new detector, so a low-cost org lists every paid protection it does not want here, for example all of S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS and RUNTIME_MONITORING (with protection_features and additional_features set to []). Must not overlap the enabled features. Drop any feature the region rejects. | `set(string)` | `[]` | no |
-| enable_findings_notifications | Create the Medium+ findings path: an EventBridge rule, an SNS topic and the customer-managed KMS key that encrypts it (the key bills monthly). Set false when findings are read in GuardDuty or Security Hub only. Turning it off on an existing deployment deletes them; the key goes into its 30-day deletion window. | `bool` | `true` | no |
+| enable_findings_notifications | Create the Medium+ findings path: an EventBridge rule, an SNS topic and the customer-managed KMS key that encrypts it (the key bills monthly). Set false when findings are read in GuardDuty or Security Hub only. Turning it off on an existing deployment deletes them; the key goes into its deletion window. | `bool` | `true` | no |
 | finding_publishing_frequency | How often GuardDuty publishes findings to CloudWatch Events. | `string` | `"FIFTEEN_MINUTES"` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | protection_features | Paid GuardDuty protections to turn on, for this account and (per auto_enable_organization_features) member accounts: S3_DATA_EVENTS (S3 Protection), EKS_AUDIT_LOGS (EKS audit log monitoring) and EBS_MALWARE_PROTECTION (EBS malware scanning). The default turns all three on, as before. Removing one later only drops it from Terraform state; to turn it off, list it in disabled_features. | `set(string)` | ```[ "S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION" ]``` | no |
 
 ## Outputs

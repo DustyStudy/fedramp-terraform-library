@@ -102,9 +102,30 @@ module "weak_tls_traffic_detector" {
 ```
 
 Deploy it in each account and region whose load balancers you want to
-read, or once next to the CloudTrail log group for CloudTrail only. It
-works the same in GovCloud: every ARN is built from the current
-partition, and `use_fips_endpoint` defaults to `true`.
+read, or once next to the CloudTrail log group for CloudTrail only.
+
+The CloudTrail source needs a trail that delivers to CloudWatch Logs, in
+the same account and region as the module. With
+[`org-cloudtrail`](../org-cloudtrail/) set `enable_cloudwatch_logs = true`
+(CloudWatch Logs ingestion costs extra). An organization trail's log group
+exists only in the account that owns the trail, so deploy there for
+org-wide CloudTrail coverage. A member-account deploy sees CloudTrail only
+if that account has its own trail with a log group. Without a log group
+the query fails on every run and the error alarms fire; only the ELB
+source can work.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. CloudFront is not in
+GovCloud, so only the CloudTrail and ELB sources apply. In the test org the
+organization trail has no CloudWatch Logs delivery and the dev account has
+no log groups (checked read-only), so the CloudTrail source would fail
+there until `enable_cloudwatch_logs = true`.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Turning it on
 
@@ -187,6 +208,7 @@ load balancer logs being generated rather than providing them.
 | elb_log_bucket | Optional S3 bucket receiving ALB connection logs and/or NLB access logs for load balancers in this account and region. Leave empty to read CloudTrail only. ALB access logs are not read: they do not record the key exchange group. The Lambda gets read-only access to the AWSLogs/<account>/elasticloadbalancing/<region>/ folders under each elb_log_prefixes entry, nothing else in the bucket. | `string` | `""` | no |
 | elb_log_prefixes | Prefixes set on the load balancers' connection_logs / access_logs attributes, in front of AWSLogs/. [""] means the logs are at the bucket root. List every prefix in use when ALB connection logs and NLB access logs go to different prefixes. | `list(string)` | ```[ "" ]``` | no |
 | enabled | Run the detector on its schedule. Default false: everything is created but the EventBridge rule is DISABLED, so nothing is queried and nothing is imported. Security Hub must be enabled in the account and region before turning it on, or every run fails. | `bool` | `false` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | max_elb_log_objects | Fail the run rather than read more ELB log objects than this in one window (each load balancer node writes one every 5 minutes). Past a few thousand objects a day, query the logs with Athena instead. | `number` | `5000` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"weak-tls-traffic-detector"` | no |
 | notification_email | Optional email address to subscribe to the failure-alarm SNS topic. Findings go to Security Hub, not email. Leave empty to skip. | `string` | `""` | no |

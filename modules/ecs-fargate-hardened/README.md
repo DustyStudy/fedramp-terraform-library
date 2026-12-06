@@ -37,12 +37,28 @@ module "ecs_fargate_hardened" {
   one-year audit log retention expectation; override for High if your SSP
   calls for longer.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.73.0): 3 to add
+  (KMS key, log group, cluster). Every ARN was in the `aws-us-gov`
+  partition, and the logs service principal was
+  `logs.us-gov-west-1.amazonaws.com`.
+- No input changes are needed. ARNs come from `data.aws_partition` and the
+  logs principal from the current region.
+- The first ECS cluster in an account creates the `AWSServiceRoleForECS`
+  service-linked role. The deploying principal needs
+  `iam:CreateServiceLinkedRole` for `ecs.amazonaws.com` unless that role
+  already exists.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | cluster_name | Name of the ECS Cluster | `string` | n/a | yes |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | log_retention_days | CloudWatch Log retention in days (FedRAMP requires >= 365) | `number` | `365` | no |
 
 ## Outputs

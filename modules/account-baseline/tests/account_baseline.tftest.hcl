@@ -273,6 +273,45 @@ run "ebs_key_deletion_window_is_bounded" {
   expect_failures = [var.ebs_kms_key_deletion_window_in_days]
 }
 
+run "backup_key_deletion_window_is_settable_and_bounded" {
+  command = plan
+
+  variables {
+    backup_vault_kms_key_deletion_window_in_days = 6
+  }
+
+  expect_failures = [var.backup_vault_kms_key_deletion_window_in_days]
+}
+
+run "backup_key_deletion_window_rejects_fractions" {
+  command = plan
+
+  variables {
+    backup_vault_kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.backup_vault_kms_key_deletion_window_in_days]
+}
+
+run "ebs_key_deletion_window_rejects_fractions" {
+  command = plan
+
+  variables {
+    ebs_kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.ebs_kms_key_deletion_window_in_days]
+}
+
+run "backup_key_deletion_window_defaults_to_30" {
+  command = plan
+
+  assert {
+    condition     = aws_kms_key.backup[0].deletion_window_in_days == 30
+    error_message = "The backup vault CMK must keep the 30-day deletion window by default."
+  }
+}
+
 run "backup_vault_is_unlocked_and_unprotected_by_default" {
   command = plan
 
@@ -422,4 +461,28 @@ run "backup_vault_exempt_principals_must_be_iam_arns" {
   }
 
   expect_failures = [var.backup_vault_exempt_principal_arns]
+}
+
+run "govcloud_partition_arns" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = alltrue([for a in aws_iam_role_policy_attachment.backup : startswith(a.policy_arn, "arn:aws-us-gov:iam::aws:policy/service-role/")])
+    error_message = "In GovCloud the backup role must attach the aws-us-gov managed policies."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_kms_key.ebs[0].policy).Statement[0].Principal.AWS == "arn:aws-us-gov:iam::123456789012:root" &&
+      jsondecode(aws_kms_key.backup[0].policy).Statement[0].Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    )
+    error_message = "In GovCloud both key policies must name the aws-us-gov account root."
+  }
 }

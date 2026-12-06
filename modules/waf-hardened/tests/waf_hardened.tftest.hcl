@@ -20,7 +20,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-gov-west-1"
   }
 }
 
@@ -114,6 +114,11 @@ run "logging_redacts_credentials" {
     condition     = aws_kms_key.waf.enable_key_rotation && aws_kms_key.waf.deletion_window_in_days >= 7 && aws_kms_key.waf.deletion_window_in_days <= 30
     error_message = "The WAF log CMK must rotate and keep a 7 to 30 day deletion window (SC-12)."
   }
+
+  assert {
+    condition     = strcontains(aws_kms_key.waf.policy, "arn:aws-us-gov:iam::123456789012:root") && strcontains(aws_kms_key.waf.policy, "logs.us-gov-west-1.amazonaws.com")
+    error_message = "In aws-us-gov the key policy must use the arn:aws-us-gov root ARN and the region's logs service principal."
+  }
 }
 
 run "rule_action_overrides_count_named_rules_only" {
@@ -154,4 +159,57 @@ run "rejects_override_for_unknown_rule_group" {
   }
 
   expect_failures = [var.rule_action_overrides]
+}
+
+run "rejects_cloudfront_scope_in_govcloud" {
+  command = plan
+
+  variables {
+    scope = "CLOUDFRONT"
+  }
+
+  expect_failures = [aws_wafv2_web_acl.this]
+}
+
+run "rejects_unknown_scope" {
+  command = plan
+
+  variables {
+    scope = "GLOBAL"
+  }
+
+  expect_failures = [var.scope]
+}
+
+run "kms_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.waf.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}
+
+run "rejects_out_of_range_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 31
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
 }

@@ -51,7 +51,7 @@ resource "aws_securityhub_organization_configuration" "this" {
 
 resource "aws_securityhub_standards_subscription" "nist_800_53" {
   count         = var.enable_nist_800_53 ? 1 : 0
-  standards_arn = "arn:${data.aws_partition.current.partition}:securityhub:${data.aws_region.current.name}::standards/nist-800-53/v/5.0.0"
+  standards_arn = "arn:${data.aws_partition.current.partition}:securityhub:${data.aws_region.current.region}::standards/nist-800-53/v/5.0.0"
 
   depends_on = [aws_securityhub_account.this]
 }

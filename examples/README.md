@@ -54,6 +54,9 @@ Security Hub org auto-enrollment to skip).
      `us-gov-west-1`/`us-gov-east-1` in GovCloud and
      `us-east-1`/`us-west-2` elsewhere. Regions from the other partition
      are rejected at plan time.
+   - `enable_ai_opt_out_policy` and `enable_backup_policy` are optional
+     and passed to `org-governance`. Left `null`, both policies are on
+     in commercial AWS and off in GovCloud.
 2. **`member-account-baseline/` second**, once per workload account,
    using a role matched by `exempt_principal_arns`.
 
@@ -64,6 +67,32 @@ Security Hub themselves, so the management account role needs
 `organizations:EnableAWSServiceAccess` and
 `organizations:RegisterDelegatedAdministrator`. Designations are per
 region; this root covers the provider's region only.
+
+## GovCloud (management-account-baseline)
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+with FIPS endpoints on 2026-12-06 (from the management account, with the
+security account through the assumed role), first by the audit and
+again after the `org-governance` defaults changed. Live results: see
+docs/LIVE-PROOF.md.
+
+- Every ARN in the plan uses `arn:aws-us-gov:`.
+- GovCloud organizations have no AI-services opt-out or Backup policy
+  type. With the defaults, `org-governance` creates neither policy in
+  `aws-us-gov` (the re-plan creates only the perimeter SCP and its
+  attachment from that module). Do not set `enable_ai_opt_out_policy` or
+  `enable_backup_policy` to `true` there: apply fails.
+- `approved_regions` defaults to `us-gov-west-1` and `us-gov-east-1`.
+- Designations are per region; this root covers the provider's region.
+- This is an org SCP interaction, not a GovCloud difference: if your
+  organization has an SCP that denies `guardduty:UpdateDetector`,
+  `guardduty:DeleteDetector` or `securityhub:DisableSecurityHub`, it must
+  exempt the role named by `security_account_role_name`. Otherwise the
+  GuardDuty detector features fail with AccessDenied on apply, and
+  destroy fails too.
+- AWS Organizations allows at most 10 SCPs attached directly to one
+  target. This root adds two SCPs to each ID in
+  `target_ou_or_account_ids`, so pick OUs with room.
 
 ## Two duplicate-resource conflicts found while building these examples
 

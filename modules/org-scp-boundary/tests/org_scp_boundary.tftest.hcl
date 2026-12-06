@@ -11,9 +11,14 @@ provider "aws" {
 }
 
 variables {
+  # Partition of the commercial fixtures below (the provider runs in
+  # us-east-1); keeps ARN literals partition-free.
+  partition                = "aws"
   target_ou_or_account_ids = ["ou-abcd-11111111", "123456789012"]
   # Attaching with no exemptions fails the module's check block, which
   # terraform test treats as a run failure.
+  # Literal: Terraform 1.12 (the CI floor) cannot reference var.partition in
+  # this file-level block. Commercial fixture, like the provider above.
   exempt_principal_arns = ["arn:aws:iam::*:role/terraform-deployer"]
 }
 
@@ -109,11 +114,11 @@ run "imdsv2_denies_launch_and_downgrade" {
     error_message = "With require_imdsv2, switching an instance back to IMDSv1 must be denied."
   }
 
-  # SCPs are capped at 5,120 characters and whitespace counts, so measure
+  # SCPs are capped at 10,240 characters and whitespace counts, so measure
   # the content the module actually submits (minified).
   assert {
-    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 5120
-    error_message = "With every statement enabled, the SCP must stay within the 5,120-character limit."
+    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 10240
+    error_message = "With every statement enabled, the SCP must stay within the 10,240-character limit."
   }
 }
 
@@ -121,7 +126,7 @@ run "mfa_removal_requires_mfa" {
   command = plan
 
   variables {
-    exempt_principal_arns = ["arn:aws:iam::*:role/mfa-admin"]
+    exempt_principal_arns = ["arn:${var.partition}:iam::*:role/mfa-admin"]
   }
 
   assert {
@@ -135,7 +140,7 @@ run "mfa_removal_requires_mfa" {
   }
 
   assert {
-    condition     = one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyMfaRemovalWithoutMfa"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/mfa-admin"
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyMfaRemovalWithoutMfa"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:${var.partition}:iam::*:role/mfa-admin"
     error_message = "Exempt principals must be excluded from the MFA removal deny."
   }
 }
@@ -161,14 +166,14 @@ run "exempt_principals_skip_the_baseline_denies" {
   command = plan
 
   variables {
-    exempt_principal_arns = ["arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:aws:iam::*:role/terraform-deployer"]
+    exempt_principal_arns = ["arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:${var.partition}:iam::*:role/terraform-deployer"]
     require_imdsv2        = true # largest policy, for the size check
   }
 
   assert {
     condition = alltrue([
       for sid in ["DenyDisablingSecurityServices", "DenyModifyingAccountBaseline", "DenyMfaRemovalWithoutMfa"] :
-      toset(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == sid]).Condition.ArnNotLike["aws:PrincipalArn"]) == toset(["arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:aws:iam::*:role/terraform-deployer"])
+      toset(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == sid]).Condition.ArnNotLike["aws:PrincipalArn"]) == toset(["arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:${var.partition}:iam::*:role/terraform-deployer"])
     ])
     error_message = "Every exempt principal must be excluded from the security-service and baseline denies."
   }
@@ -178,10 +183,10 @@ run "exempt_principals_skip_the_baseline_denies" {
     error_message = "Exempt principals must still be held to the approved regions."
   }
 
-  # Organizations rejects an SCP over 5,120 characters.
+  # Organizations rejects an SCP over 10,240 characters.
   assert {
-    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 5120
-    error_message = "The SCP is over the 5,120-character Organizations limit."
+    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 10240
+    error_message = "The SCP is over the 10,240-character Organizations limit."
   }
 }
 
@@ -204,8 +209,13 @@ run "govcloud_six_long_exemptions_fit_the_size_limit" {
   }
 
   assert {
-    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 5120
-    error_message = "Six SSO-style exempt ARNs with require_imdsv2 in GovCloud must fit the 5,120-character limit."
+    condition     = length(aws_organizations_policy.fedramp_boundary.content) <= 10240
+    error_message = "Six SSO-style exempt ARNs with require_imdsv2 in GovCloud must fit the 10,240-character limit."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyLaunchWithoutIMDSv2"]).Resource == "arn:aws-us-gov:ec2:*:*:instance/*"
+    error_message = "In aws-us-gov the IMDSv2 statement must target arn:aws-us-gov EC2 instance ARNs."
   }
 
   assert {
@@ -214,11 +224,25 @@ run "govcloud_six_long_exemptions_fit_the_size_limit" {
   }
 }
 
+# Over the old 5,120 cap but within today's 10,240-character quota.
+run "accepts_a_policy_between_5120_and_10240" {
+  command = plan
+
+  variables {
+    exempt_principal_arns = [for i in range(20) : "arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.fedramp_boundary.content) > 5120 && length(aws_organizations_policy.fedramp_boundary.content) <= 10240
+    error_message = "This case must land between the old 5,120 cap and the 10,240 limit, and still plan."
+  }
+}
+
 run "rejects_an_oversized_policy" {
   command = plan
 
   variables {
-    exempt_principal_arns = [for i in range(30) : "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
+    exempt_principal_arns = [for i in range(50) : "arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
   }
 
   expect_failures = [aws_organizations_policy.fedramp_boundary]

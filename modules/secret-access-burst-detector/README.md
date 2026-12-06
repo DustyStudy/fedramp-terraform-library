@@ -90,8 +90,16 @@ module "secret_access_burst_detector" {
 ```
 
 Deploy it in the account and region that hold the CloudTrail log group.
-Works the same in GovCloud: every ARN is built from the current
-partition, and `use_fips_endpoint` defaults to `true`.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. It needs a CloudTrail log
+group in the same account and region, as in commercial AWS.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Turning it on
 
@@ -170,6 +178,7 @@ and what to revoke.
 | denied_call_threshold | Denied API calls (errorCode AccessDenied* or *UnauthorizedOperation) by one principal inside the window that make it a suspect. A suspect that also read a secret or parameter is reported. | `number` | `20` | no |
 | enabled | Run the detector on its schedule. Default false: everything is created but the EventBridge rule is DISABLED, so nothing is queried and nothing alerts. Turn it on per account after a tuning period. | `bool` | `false` | no |
 | ignored_principal_arns | CloudTrail principal ARNs (userIdentity.arn) never reported, for automation that is routinely denied and also reads secrets, e.g. "arn:<partition>:sts::<account>:assumed-role/inventory-scanner/*". "*" matches any run of characters. Keep the list short: an ignored principal whose credential is stolen is not detected. | `list(string)` | `[]` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | name_prefix | Prefix used for naming all resources created by this module. | `string` | `"secret-access-burst-detector"` | no |
 | notification_email | Optional email address to subscribe to the SNS topic. Leave empty to skip. | `string` | `""` | no |
 | query_window_minutes | How far back each run looks. Denied calls and secret reads are correlated inside this window. A burst and a read are reliably seen together only when they are no further apart than this window minus the schedule interval minus the CloudTrail delivery delay (about 5 minutes): 40 minutes with the defaults. Keep it larger than the schedule interval. A longer window scans more log data per run. | `number` | `60` | no |

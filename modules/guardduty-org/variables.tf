@@ -116,6 +116,30 @@ variable "enable_findings_notifications" {
     the customer-managed KMS key that encrypts it (the key bills monthly).
     Set false when findings are read in GuardDuty or Security Hub only.
     Turning it off on an existing deployment deletes them; the key goes
-    into its 30-day deletion window.
+    into its deletion window.
   EOT
+}
+
+variable "delegated_admin_account_id" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    Account ID of the GuardDuty delegated administrator. Pass
+    aws_guardduty_organization_admin_account.<name>.id when the same root
+    designates it: the organization configuration then waits for the
+    designation, and the plan fails if this module's provider is not that
+    account. The detector is still created first, which the designation
+    needs to not collide with (designating an account creates a detector
+    in it). null skips both.
+  EOT
+}
+
+variable "kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.kms_key_deletion_window_in_days >= 7 && var.kms_key_deletion_window_in_days <= 30 && floor(var.kms_key_deletion_window_in_days) == var.kms_key_deletion_window_in_days
+    error_message = "kms_key_deletion_window_in_days must be a whole number between 7 and 30."
+  }
 }

@@ -78,6 +78,22 @@ Still, read the plan before applying, and:
 3. If the cluster already runs a version that is in extended support, set
    `support_type = "EXTENDED"` until it is upgraded.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0): 7 to add.
+  Every ARN was in the `aws-us-gov` partition, and the logs service
+  principal was `logs.us-gov-west-1.amazonaws.com`.
+- No input changes are needed. `AmazonEKSClusterPolicy` and
+  `AmazonEKSClusterAdminPolicy` exist under `arn:aws-us-gov`.
+- On 2026-12-06, Kubernetes 1.35, 1.36 and 1.37 were in standard support
+  in `us-gov-west-1` (1.36 until 2027-08-01).
+- If SCPs in your org block VPN, Transit Gateway and VPC endpoints, run
+  `kubectl` from an EC2 instance in the cluster VPC. Reach it through SSM
+  Session Manager over a public IP or a NAT path, and launch it with
+  IMDSv2 required.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -88,6 +104,7 @@ Still, read the plan before applying, and:
 | authentication_mode | Cluster authentication mode: API (access entries only), API_AND_CONFIG_MAP, or CONFIG_MAP. One-way: a cluster can move CONFIG_MAP -> API_AND_CONFIG_MAP -> API but never back. API ignores the aws-auth ConfigMap, so move an existing cluster to API_AND_CONFIG_MAP first and migrate its mappings to access entries. | `string` | `"API"` | no |
 | bootstrap_cluster_creator_admin_permissions | Give the principal that creates the cluster cluster-admin. Only read at cluster creation; changes afterwards are ignored (the provider would otherwise replace the cluster). | `bool` | `true` | no |
 | cluster_admin_principal_arns | IAM role or user ARNs granted AmazonEKSClusterAdminPolicy on the whole cluster through access entries, so access does not depend on the principal that created the cluster. Requires authentication_mode API or API_AND_CONFIG_MAP. ARNs must be known at plan time. | `set(string)` | `[]` | no |
+| kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
 | kubernetes_version | Kubernetes control plane minor version, e.g. 1.36. EKS upgrades one minor version at a time. Keep it inside EKS standard support: with support_type STANDARD, AWS upgrades the control plane itself once the version leaves it. | `string` | `"1.36"` | no |
 | log_retention_days | Retention period, in days, for the encrypted EKS control-plane log group | `number` | `365` | no |
 | support_type | EKS upgrade policy. STANDARD: no extended support charges; AWS automatically upgrades the control plane when its version reaches end of standard support. EXTENDED: the cluster may stay on the version for 12 more months at the extended support price. | `string` | `"STANDARD"` | no |

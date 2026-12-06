@@ -1,8 +1,8 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
-  trail_arn  = "arn:${data.aws_partition.current.partition}:cloudtrail:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:trail/${var.trail_name}"
+  trail_arn  = "arn:${data.aws_partition.current.partition}:cloudtrail:${local.region}:${data.aws_caller_identity.current.account_id}:trail/${var.trail_name}"
 
   # Bucket ARNs are built from names so the policies below render at plan
   # time and show up in full in plan output for review.
@@ -75,7 +75,7 @@ resource "aws_kms_key" "cloudtrail" {
   count = local.create_kms_key ? 1 : 0
 
   description             = "KMS key for Org CloudTrail compliance"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.cloudtrail_kms[0].json
 }
@@ -479,7 +479,7 @@ resource "aws_cloudtrail" "org" {
   kms_key_id                    = local.kms_key_arn
   cloud_watch_logs_group_arn    = var.enable_cloudwatch_logs ? "${aws_cloudwatch_log_group.trail[0].arn}:*" : null
   cloud_watch_logs_role_arn     = one(aws_iam_role.cloudtrail_to_cloudwatch[*].arn)
-  sns_topic_name                = one(aws_sns_topic.cloudtrail_alerts[*].arn)
+  sns_topic_name                = one(aws_sns_topic.cloudtrail_alerts[*].name) # name, not ARN: AWS returns the name, so an ARN diffs on every plan
 
   event_selector {
     read_write_type           = "All"

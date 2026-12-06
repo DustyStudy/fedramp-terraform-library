@@ -12,7 +12,52 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Fixed (AWS GovCloud, found by a plan of every module and a live run in a GovCloud test organization on 2026-12-06)
+- `fips-vpc-endpoints`: the default FIPS list named `ec2-fips` and
+  `sts-fips`, which do not exist in `us-gov-west-1`, so apply failed there,
+  and it missed `secretsmanager-fips`, `ecr-fips.api` and `ecr-fips.dkr`,
+  which do. Both lists now default to `null` and are chosen by partition;
+  commercial gets the same names as before. A `data
+  "aws_vpc_endpoint_service"` lookup makes an unknown name fail at plan, so
+  plan roles need `ec2:DescribeVpcEndpointServices`. **Breaking:** a name
+  without `-fips` in `fips_endpoint_services` is now rejected; move it to
+  `standard_endpoint_services` with the `terraform state mv` shown in the
+  README.
+- `org-governance` (and the `moderate/`, `high/` org-governance roots and
+  `examples/management-account-baseline`): `enable_ai_opt_out_policy` and
+  `enable_backup_policy` now default to `null`, which is off in
+  `aws-us-gov` (GovCloud organizations have neither policy type) and on
+  elsewhere. Explicit `true`/`false` still wins.
+- `guardduty-org`: designating the delegated administrator turns GuardDuty
+  on in that account, so a caller that designated first (as the
+  management example did) failed creating the module's detector. New
+  `delegated_admin_account_id` input orders detector, then designation,
+  then organization configuration; the example uses it. Found by Codex
+  review and confirmed live.
+- `org-cloudtrail`: the trail got the SNS topic ARN in `sns_topic_name`;
+  AWS stores the name, so every plan showed a change. Now passes the name.
+- `network-perimeter-vpc`: DNS Firewall domains now get the trailing dot
+  AWS stores, ending a change shown on every plan.
+- `waf-hardened`: `scope = "CLOUDFRONT"` is rejected in `aws-us-gov`
+  (GovCloud has no CloudFront).
+- `org-scp-boundary`: the policy size check allowed 5,120 characters; the
+  SCP limit is 10,240.
+- `examples/member-account-baseline`: availability zones defaulted to
+  `us-east-1a`/`us-east-1b`; they now follow the region.
+- `account-baseline`: KMS deletion windows must be whole days.
+- `data.aws_region.current.name` (deprecated in AWS provider 6) replaced
+  with `.region` in every module and root.
+
 ### Added
+- `kms_key_deletion_window_in_days` (whole number, 7-30, default 30) in the
+  19 modules that hardcoded a 30-day window for their KMS keys.
+- `iam-access-control`: `enable_unused_access_analyzer` (default `true`).
+  The unused-access analyzer is billed per IAM role and user each month; a
+  `moved` block keeps an existing analyzer in place on upgrade.
+- An `aws-us-gov` run in every test suite that had none, and a "GovCloud"
+  section in each module README.
+- `proof/govcloud/`: live-proof stacks and probes for the GovCloud run
+  (see `docs/LIVE-PROOF.md`).
 - `weak-tls-traffic-detector`: new module, off by default. For NSA CSA
   PP-26-4956 action 6 (live traffic detection of weak, legacy
   cryptography). A daily Lambda grades the TLS version, cipher and key

@@ -13,13 +13,13 @@ Choose a [deployment track](#why-three-separate-tracks), [find a control impleme
 
 - **Problem:** FedRAMP control implementations get rebuilt by hand for every
   system, and a plan that passes `terraform validate` can still grant too much.
-- **Approach:** 24 shared modules, with root configurations for the Moderate and High
+- **Approach:** 25 shared modules, with root configurations for the Moderate and High
   tracks, plus a map from the 10 FedRAMP 20x KSI clusters to those modules.
   FIPS endpoints and partition-aware ARNs for GovCloud.
-- **Verification:** 253 `terraform test` runs assert the rendered IAM and
-  bucket policies at plan time, and 437 pytest tests cover the module
-  Lambdas (local run of the 4.1.0 release branch, 2026-11-24; CI reruns both
-  on every PR). Checkov, Trivy and Gitleaks run on every PR. See
+- **Verification:** 377 `terraform test` runs assert the rendered IAM and
+  bucket policies at plan time, including an `aws-us-gov` run in every
+  suite, and 523 pytest tests cover the module Lambdas (local run of the
+  GovCloud fix branch, 2026-12-06; CI reruns both on every PR). Checkov, Trivy and Gitleaks run on every PR. See
   [what is verified, and what is not](docs/PROOF.md).
 - **Live use:** sixteen modules were deployed to a real 4-account
   organization and checked with real API calls, including alarm,
@@ -28,6 +28,12 @@ Choose a [deployment track](#why-three-separate-tracks), [find a control impleme
   [live proof](docs/LIVE-PROOF.md). Earlier, a read-only
   `trust-policy-auditor` run there found a GitHub OIDC deploy role that
   any branch could assume.
+- **GovCloud:** on 2026-12-06 all 25 modules were deployed to a test AWS
+  GovCloud (US) organization (`us-gov-west-1`, FIPS endpoints) and probed:
+  112 of 116 checks passed, and the
+  [4 misses](docs/LIVE-PROOF.md#later-run-aws-govcloud) are not module
+  defects. What that run and a plan of every module broke is fixed; see
+  the [changelog](CHANGELOG.md).
 
 ## ⚠️ Disclaimer
 
@@ -96,7 +102,7 @@ tests/                pytest and SQL fixtures for the module Lambdas
 
 ## Modules
 
-The catalog includes 24 shared modules under `modules/` and three components under `moderate/`.
+The catalog includes 25 shared modules under `modules/` and three components under `moderate/`.
 
 | Module | What it does |
 |---|---|
@@ -209,9 +215,10 @@ terraform init -backend=false
 terraform test
 ```
 
-Latest results (v4.2.1, 2026-12-02): `terraform validate`
-39/39 directories, `terraform test` 254/254 runs, pytest 478 passed, ruff
-clean, and the full CI pipeline (floor Terraform 1.12.0 and latest 1.17.2,
+Latest local results (GovCloud fix branch, 2026-12-06): `terraform test`
+377/377 runs in 29 directories, pytest 523 passed, ruff clean. Latest
+release results (v4.2.1, 2026-12-02): `terraform validate` 39/39
+directories and the full CI pipeline (floor Terraform 1.12.0 and latest 1.17.2,
 TFLint, Checkov, Trivy, Gitleaks, zizmor, CodeQL) green. Tests use dummy
 credentials and mocked AWS and GitHub APIs; live checks are listed in
 [`docs/LIVE-PROOF.md`](docs/LIVE-PROOF.md) and `RELEASE_CHECKLIST.md`.

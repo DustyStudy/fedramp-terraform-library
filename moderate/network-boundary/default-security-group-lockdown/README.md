@@ -29,3 +29,10 @@ module "default_sg_lockdown" {
   module already locks down its own default security group — you don't
   need this module too. Use this one for a VPC that already exists
   outside that module.
+
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.73.0): 1 to add.
+- No input changes are needed. The module builds no ARNs.
+- Live results: see docs/LIVE-PROOF.md.

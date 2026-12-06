@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (gitignored) and fill in the test org's values.
+dev_account_id           = "000011112222"
+management_account_id    = "111122223333"
+cross_account_fixture_id = "777788889999" # log_archive
+
+# Defaults; change only if your names differ.
+# dev_profile              = "govcloud-dev-admin"
+# stale_member_role_name   = "ftlproof-stale-read"
+# stale_detector_role_name = "ftlproof-stale-accounts-detector-role"

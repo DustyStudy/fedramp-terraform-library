@@ -46,7 +46,7 @@ data "aws_iam_policy_document" "root_usage_alerts_kms" {
 
 resource "aws_kms_key" "root_usage_alerts" {
   description             = "KMS key for the root account usage alert SNS topic"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.root_usage_alerts_kms.json
 }
@@ -89,6 +89,8 @@ resource "aws_accessanalyzer_analyzer" "external_access" {
 
 # Unused Access Analyzer
 resource "aws_accessanalyzer_analyzer" "unused_access" {
+  count = var.enable_unused_access_analyzer ? 1 : 0
+
   analyzer_name = "fedramp-moderate-unused-analyzer"
   type          = "${var.analyzer_type}_UNUSED_ACCESS"
 
@@ -97,6 +99,12 @@ resource "aws_accessanalyzer_analyzer" "unused_access" {
       unused_access_age = var.unused_access_age
     }
   }
+}
+
+# Keeps existing state when count was added (no destroy/create on upgrade).
+moved {
+  from = aws_accessanalyzer_analyzer.unused_access
+  to   = aws_accessanalyzer_analyzer.unused_access[0]
 }
 
 # Require MFA Group & Policy
@@ -145,10 +153,14 @@ resource "aws_iam_group_policy" "require_mfa" {
 # This replaces a CloudWatch alarm on a custom metric
 # (CloudTrailMetrics/RootAccountUsageCount) that nothing in this module or
 # repo ever emitted, so it could never fire. The pattern is AWS's documented
-# root-activity pattern. Console sign-in events are only delivered in
-# us-east-1 (the global sign-in endpoint's home region), so deploy this
-# module there (or add a copy of this rule there) to catch root console
-# logins; API activity is matched in whichever region it occurs.
+# root-activity pattern. Commercial partition: console sign-in events are
+# only delivered in us-east-1 (the global sign-in endpoint's home region),
+# so deploy this module there (or add a copy of this rule there) to catch
+# root console logins; API activity is matched in whichever region it occurs.
+# aws-us-gov: there is no us-east-1 and the root user cannot sign in to the
+# console (docs.aws.amazon.com/govcloud-us/latest/UserGuide/signing-into-govcloud.html),
+# so only root access-key use is caught. Global IAM/STS events arrive in
+# us-gov-west-1; deploy a copy in us-gov-east-1 too for regional calls there.
 resource "aws_cloudwatch_event_rule" "root_usage" {
   name        = "root-account-usage"
   description = "Alerts on any use of the AWS account root user."

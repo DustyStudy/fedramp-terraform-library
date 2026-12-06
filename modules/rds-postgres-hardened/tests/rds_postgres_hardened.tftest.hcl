@@ -20,7 +20,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-gov-west-1"
   }
 }
 
@@ -218,4 +218,27 @@ run "exported_logs_are_encrypted_and_retained" {
     ]).Condition.ArnLike["kms:EncryptionContext:aws:logs:arn"] == "arn:aws-us-gov:logs:us-gov-west-1:123456789012:log-group:/aws/rds/instance/fedramp-postgres-db/*"
     error_message = "The CMK policy must let CloudWatch Logs use the key for this database's log groups only."
   }
+}
+
+run "kms_key_deletion_window_follows_variable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.rds.deletion_window_in_days == 7
+    error_message = "The module's KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "fractional_kms_key_deletion_window_is_rejected" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
 }

@@ -21,6 +21,10 @@ variables {
   target_ou_or_account_ids       = ["ou-abcd-11111111", "123456789012"]
   authorized_security_admin_arns = ["arn:aws-us-gov:iam::123456789012:role/SecurityAdmin"]
   backup_regions                 = ["us-gov-west-1", "us-gov-east-1"]
+  # Forced on so the policy-content runs can render both policies under the
+  # aws-us-gov override; the default (null) turns them off there.
+  enable_ai_opt_out_policy = true
+  enable_backup_policy     = true
 }
 
 run "perimeter_scp_denies" {
@@ -273,5 +277,60 @@ run "accepts_scoped_sso_role_wildcard_exemption" {
 
   variables {
     iam_user_exempt_principal_arns = ["arn:aws-us-gov:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AccountAdmin_*"]
+  }
+}
+
+run "govcloud_defaults_skip_unsupported_policy_types" {
+  command = plan
+
+  variables {
+    enable_ai_opt_out_policy = null
+    enable_backup_policy     = null
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.ai_opt_out) == 0 && length(aws_organizations_policy_attachment.ai_opt_out_attachment) == 0
+    error_message = "In aws-us-gov the default must create no AI opt-out policy (GovCloud organizations lack the type)."
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.backup_policy) == 0 && length(aws_organizations_policy_attachment.backup_attachment) == 0
+    error_message = "In aws-us-gov the default must create no backup policy (GovCloud organizations lack the type)."
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy_attachment.perimeter_attachment) == 2 && one([for s in jsondecode(data.aws_iam_policy_document.workload_perimeter_scp.json).Statement : s if s.Sid == "DenyRootUserActions"]).Condition.StringLike["aws:PrincipalArn"] == "arn:aws-us-gov:iam::*:root"
+    error_message = "The perimeter SCP must still attach to every target with aws-us-gov ARNs."
+  }
+
+  assert {
+    condition     = output.ai_opt_out_policy_id == null && output.backup_policy_id == null
+    error_message = "Skipped policies must output null IDs."
+  }
+}
+
+run "commercial_defaults_keep_both_policies" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws"
+    }
+  }
+
+  variables {
+    enable_ai_opt_out_policy = null
+    enable_backup_policy     = null
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy.ai_opt_out) == 1 && length(aws_organizations_policy.backup_policy) == 1
+    error_message = "In the commercial partition the default must still create both policies."
+  }
+
+  assert {
+    condition     = length(aws_organizations_policy_attachment.ai_opt_out_attachment) == 2 && length(aws_organizations_policy_attachment.backup_attachment) == 2
+    error_message = "In the commercial partition both policies must attach to every target."
   }
 }

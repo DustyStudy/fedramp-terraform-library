@@ -1,6 +1,6 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
 }
 
@@ -49,7 +49,7 @@ data "aws_iam_policy_document" "waf_kms" {
 
 resource "aws_kms_key" "waf" {
   description             = "KMS Key for WAF CloudWatch Log Group"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.waf_kms.json
 }
@@ -235,6 +235,14 @@ resource "aws_wafv2_web_acl" "this" {
     cloudwatch_metrics_enabled = true
     metric_name                = "${var.environment}-waf-overall-metrics"
     sampled_requests_enabled   = false
+  }
+
+  lifecycle {
+    # Fails at plan, before the KMS key and log group are created.
+    precondition {
+      condition     = !(var.scope == "CLOUDFRONT" && local.partition == "aws-us-gov")
+      error_message = "CLOUDFRONT scope is not available in AWS GovCloud (US); use REGIONAL with an ALB or API Gateway."
+    }
   }
 }
 

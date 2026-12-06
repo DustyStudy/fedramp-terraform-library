@@ -44,7 +44,7 @@ variable "exempt_principal_arns" {
     enable GuardDuty features or delete a KMS key once the SCP is attached.
     Roles that reset users' MFA devices must be listed here: federated/SSO
     sessions never satisfy the MFA condition. Each ARN is rendered three
-    times in the SCP, which is capped at 5,120 characters.
+    times in the SCP, which is capped at 10,240 characters.
   EOT
   type        = list(string)
   default     = []

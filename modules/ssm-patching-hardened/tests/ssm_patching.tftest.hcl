@@ -121,3 +121,26 @@ run "access_logging_uses_a_given_bucket" {
     error_message = "With access_log_bucket set, access logs go there and no sink bucket is created."
   }
 }
+
+run "kms_key_deletion_window_follows_variable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.ssm.deletion_window_in_days == 7
+    error_message = "The module's KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "fractional_kms_key_deletion_window_is_rejected" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
+}

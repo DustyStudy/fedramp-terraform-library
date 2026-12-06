@@ -20,7 +20,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-gov-west-1"
   }
 }
 
@@ -199,7 +199,7 @@ run "dns_firewall_blocks_gsocket_relays" {
   }
 
   assert {
-    condition     = alltrue([for d in ["gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io"] : contains(aws_route53_resolver_firewall_domain_list.blocked[0].domains, d)])
+    condition     = alltrue([for d in ["gs.thc.org.", "*.gs.thc.org.", "gsocket.io.", "*.gsocket.io."] : contains(aws_route53_resolver_firewall_domain_list.blocked[0].domains, d)])
     error_message = "The default list must block GSocket's relay apex and subdomains and its download hosts."
   }
 
@@ -211,6 +211,20 @@ run "dns_firewall_blocks_gsocket_relays" {
   assert {
     condition     = aws_route53_resolver_firewall_rule_group_association.this[0].vpc_id == "vpc-0aaaaaaaaaaaaaaa1" && aws_route53_resolver_firewall_rule_group_association.this[0].firewall_rule_group_id == "rslvr-frg-0aaaaaaaaaaaaaaa1" && aws_route53_resolver_firewall_rule_group_association.this[0].mutation_protection == "ENABLED"
     error_message = "The rule group must be attached to the module's VPC with mutation protection on."
+  }
+}
+
+run "dns_firewall_domains_get_one_trailing_dot" {
+  command = plan
+
+  variables {
+    enable_dns_firewall          = true
+    dns_firewall_blocked_domains = ["evil.example", "already.example."]
+  }
+
+  assert {
+    condition     = aws_route53_resolver_firewall_domain_list.blocked[0].domains == toset(["evil.example.", "already.example."])
+    error_message = "Domains must render with exactly one trailing dot, as AWS stores them, or every plan shows a diff."
   }
 }
 
@@ -428,4 +442,27 @@ run "unknown_nat_mode_is_rejected" {
   }
 
   expect_failures = [var.nat_gateway_mode]
+}
+
+run "kms_deletion_window_can_be_shortened" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.flow_logs.deletion_window_in_days == 7
+    error_message = "The module KMS key must use kms_key_deletion_window_in_days."
+  }
+}
+
+run "rejects_fractional_kms_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
 }

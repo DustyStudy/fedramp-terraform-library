@@ -13,7 +13,7 @@
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  region     = data.aws_region.current.name
+  region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
 
   # S3 allows 63 characters. With a 17-character VPC ID the long name is 70,
@@ -190,6 +190,15 @@ resource "aws_kms_alias" "flow_log" {
 resource "aws_s3_bucket" "flow_log" {
   #checkov:skip=CKV_AWS_144:Cross-region replication is NOT configured by this module. If your contingency plan needs off-site log copies, add S3 replication, or tag the bucket Backup=true (versioning required) and set org-governance copy_destination_region
   bucket = "vpc-flow-logs-${local.account_id}-${local.region}-${var.vpc_id}"
+
+  # No fallback name: renaming would replace existing buckets. us-gov-west-1
+  # with a 17-character VPC ID gives 62 characters.
+  lifecycle {
+    precondition {
+      condition     = length("vpc-flow-logs-${local.account_id}-${local.region}-${var.vpc_id}") <= 63
+      error_message = "The flow log bucket name is longer than S3's 63-character limit for this region and VPC ID."
+    }
+  }
 }
 
 resource "aws_s3_bucket_notification" "flow_log" {

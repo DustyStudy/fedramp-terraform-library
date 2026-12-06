@@ -20,7 +20,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-gov-west-1"
   }
 }
 
@@ -102,4 +102,27 @@ run "consumers_use_module_key" {
     condition     = aws_cloudwatch_log_group.ecs.kms_key_id == "arn:aws-us-gov:kms:us-gov-west-1:123456789012:key/ecs" && aws_ecs_cluster.this.configuration[0].execute_command_configuration[0].kms_key_id == "arn:aws-us-gov:kms:us-gov-west-1:123456789012:key/ecs"
     error_message = "The log group and ECS Exec sessions must use the module's CMK (SC-28)."
   }
+}
+
+run "kms_key_deletion_window_is_configurable" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7
+  }
+
+  assert {
+    condition     = aws_kms_key.ecs.deletion_window_in_days == 7
+    error_message = "kms_key_deletion_window_in_days must set the deletion window of every module KMS key."
+  }
+}
+
+run "rejects_fractional_kms_key_deletion_window" {
+  command = plan
+
+  variables {
+    kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.kms_key_deletion_window_in_days]
 }

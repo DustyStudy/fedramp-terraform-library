@@ -27,45 +27,37 @@ variable "route_table_ids" {
 variable "fips_endpoint_services" {
   description = <<-EOT
     FIPS-suffixed VPC endpoint services to create (e.g. 'kms-fips' resolves
-    to com.amazonaws.<region>.kms-fips). The default covers kms, ec2 and sts.
-    AWS publishes many more -fips service names (s3-fips, sqs-fips,
-    dynamodb-fips, rds-fips, ebs-fips, ...) — add any your workload uses,
-    after confirming availability in your region:
+    to com.amazonaws.<region>.kms-fips). null picks a default by partition:
+    commercial gets kms-fips, ec2-fips and sts-fips; GovCloud (aws-us-gov)
+    gets kms-fips, secretsmanager-fips, ecr-fips.api and ecr-fips.dkr,
+    because us-gov-west-1 has no ec2-fips or sts-fips service. Which -fips
+    services exist differs by partition and region (for example sqs-fips,
+    rds-fips and dynamodb-fips exist in some commercial regions but not in
+    us-gov-west-1). A name that does not exist in the region fails at plan.
     https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html
   EOT
   type        = list(string)
-  default = [
-    "kms-fips",
-    "ec2-fips",
-    "sts-fips",
-  ]
+  default     = null
+
+  validation {
+    condition     = var.fips_endpoint_services == null || alltrue([for s in coalesce(var.fips_endpoint_services, []) : strcontains(s, "-fips")])
+    error_message = "Every fips_endpoint_services entry must be a -fips service name (e.g. kms-fips, ecr-fips.api). Put plain service names in standard_endpoint_services."
+  }
 }
 
 variable "standard_endpoint_services" {
   description = <<-EOT
-    List of AWS services needed for typical SSM/Session-Manager-based
-    connectivity that do NOT have a distinct FIPS-suffixed VPC endpoint
-    service name as of this writing (confirmed against AWS's PrivateLink
-    service list). Where AWS does offer FIPS access to these services, it
-    works through an alternate FIPS-labeled private DNS hostname on this
-    SAME endpoint (e.g. monitoring-fips.<region>.amazonaws.com resolving
-    through the ordinary 'monitoring' endpoint) — that's an application/
-    SDK-level configuration choice (which hostname your client requests),
-    not a separate piece of infrastructure this module can create. Don't
-    assume these endpoints provide FIPS-validated cryptography just
-    because they're deployed as part of a "FIPS" module — verify your
-    application is actually requesting the FIPS hostname if that matters
-    for your compliance boundary.
+    Ordinary (non -fips) interface endpoints. null picks a default by
+    partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api,
+    ecr.dkr, logs and monitoring everywhere, plus ec2 and sts in GovCloud
+    (aws-us-gov). These endpoints answer the standard service hostnames.
+    Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips,
+    ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS
+    hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the
+    *.dkr.ecr-fips registry host); the standard endpoint stays for clients
+    that do not. Deploying these endpoints does not by itself give
+    FIPS-validated cryptography.
   EOT
   type        = list(string)
-  default = [
-    "secretsmanager",
-    "ssm",
-    "ssmmessages",
-    "ec2messages",
-    "ecr.api",
-    "ecr.dkr",
-    "logs",
-    "monitoring",
-  ]
+  default     = null
 }
