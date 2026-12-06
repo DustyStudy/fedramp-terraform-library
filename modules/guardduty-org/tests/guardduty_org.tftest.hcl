@@ -243,3 +243,19 @@ run "rejects_unknown_disabled_features" {
 
   expect_failures = [var.disabled_features]
 }
+
+run "govcloud_partition_arns" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.guardduty_findings_kms[0].json).Statement : s if s.Sid == "AllowRootAccountAdmin"]).Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    error_message = "The topic CMK policy must build the root ARN from the GovCloud partition."
+  }
+}

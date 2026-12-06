@@ -6,7 +6,12 @@ variable "environment" {
 variable "scope" {
   type        = string
   default     = "REGIONAL"
-  description = "REGIONAL for ALB/API Gateway or CLOUDFRONT for edge distribution"
+  description = "REGIONAL for ALB/API Gateway or CLOUDFRONT for edge distribution. CLOUDFRONT is commercial-partition only (us-east-1); AWS GovCloud (US) supports REGIONAL only."
+
+  validation {
+    condition     = contains(["REGIONAL", "CLOUDFRONT"], var.scope)
+    error_message = "scope must be REGIONAL or CLOUDFRONT."
+  }
 }
 
 variable "rate_limit_threshold" {

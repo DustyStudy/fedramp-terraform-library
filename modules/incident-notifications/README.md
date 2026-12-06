@@ -30,6 +30,22 @@ delivered once. That assumes GuardDuty events reach the same event bus:
 if Security Hub here aggregates other regions or accounts and GuardDuty
 does not, set `exclude_guardduty_from_securityhub = false`.
 
+The rules only receive events when GuardDuty and/or Security Hub is enabled
+in the same account and region, or when their findings reach this event
+bus. Otherwise the topic stays silent.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 7 resources. The one ARN the
+module builds (the key-policy account root) is in the `arn:aws-us-gov:`
+partition. No inputs differ. The event sources (`aws.guardduty`,
+`aws.securityhub`) and the `events.amazonaws.com` principal are the same in
+GovCloud. In the test account GuardDuty and Security Hub are off, so these
+rules would receive no events there (checked read-only; not applied).
+
+Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

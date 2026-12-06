@@ -96,6 +96,23 @@ module "account_baseline" {
   passwords, so IA-5(1)(a)–(b) need an IdP that does (prefer Identity
   Center over IAM users).
 
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 12 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ.
+
+- AWS Organizations backup policies are not available in GovCloud (see
+  `org-governance`'s `enable_backup_policy`). The vault and
+  `AWSBackupDefaultServiceRole` then get no backup jobs on their own. Add
+  your own `aws_backup_plan` and `aws_backup_selection` that use
+  `backup_vault_name` and the role, or set `create_backup_vault = false` and
+  `create_backup_service_role = false`.
+- For short test stacks, `backup_vault_kms_key_deletion_window_in_days` and
+  `ebs_kms_key_deletion_window_in_days` can be set as low as 7.
+
+Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 
@@ -103,6 +120,7 @@ module "account_baseline" {
 | ---- | ----------- | ---- | ------- | :------: |
 | backup_vault_exempt_principal_arns | IAM role or user ARNs (wildcards allowed) that protect_backup_vault_recovery_points does not deny: your Terraform deployment role and a break-glass role. At least one is required when protect_backup_vault_recovery_points is true. | `list(string)` | `[]` | no |
 | backup_vault_kms_key_arn | Optional existing CMK ARN for the backup vault. Empty creates a dedicated CMK with rotation enabled. | `string` | `""` | no |
+| backup_vault_kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module-created backup vault CMK is deleted after it is destroyed. | `number` | `30` | no |
 | backup_vault_lock_changeable_for_days | Vault Lock grace period in days (3 to 36500). Set it for compliance mode: once the grace period ends, the lock and its retention can never be changed or removed, even by the root user or AWS. Null is governance mode, which principals with backup:DeleteBackupVaultLockConfiguration can remove. | `number` | `null` | no |
 | backup_vault_lock_max_retention_days | Optional Vault Lock maximum retention. Backup jobs whose retention is longer fail. Null sets no maximum. Ignored unless backup_vault_lock_min_retention_days is set. | `number` | `null` | no |
 | backup_vault_lock_min_retention_days | Turn on AWS Backup Vault Lock for the vault: recovery points cannot be deleted before this many days, by anyone. Null (the default) leaves the vault unlocked. Must not exceed org-governance's backup_retention_days, or backup jobs into the vault fail. | `number` | `null` | no |

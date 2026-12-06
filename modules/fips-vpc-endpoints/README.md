@@ -25,24 +25,43 @@ module "fips_vpc_endpoints" {
 ## Notes
 
 - **Read this before assuming "FIPS module" means "FIPS everywhere."**
-  By default the module creates FIPS-suffixed endpoints for `kms`, `ec2`,
-  and `sts` (`fips_endpoint_services`). AWS publishes many more `-fips`
-  VPC endpoint service names (e.g. `s3-fips`, `sqs-fips`, `dynamodb-fips`,
-  `rds-fips`; see the [PrivateLink list](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html)); add the ones your
-  workload uses. Everything in `standard_endpoint_services`
-  (`secretsmanager`, `ssm`, `logs`, and others used for typical
-  SSM/Session-Manager connectivity) does **not** have a distinct FIPS
-  endpoint — where AWS offers FIPS access to those
-  services at all, it's through an alternate FIPS-labeled DNS hostname on
-  the *same* ordinary endpoint, which is a client/SDK configuration
-  choice, not separate infrastructure this module creates.
-- Both variable defaults are verified against AWS's PrivateLink service
-  list, not assumed — re-check that list before adding new entries, since
-  it changes over time. See the long-form comments in `variables.tf`.
-- Don't treat deploying this module as satisfying a FIPS-validated-crypto
-  requirement on its own — verify the calling application is actually
-  requesting the FIPS hostname where that matters for your compliance
-  boundary.
+  `fips_endpoint_services` creates `-fips` PrivateLink endpoints.
+  `standard_endpoint_services` creates ordinary endpoints that answer the
+  standard service hostnames. Leave both `null` to get a default for the
+  current partition (see the GovCloud section). Which `-fips` services
+  exist differs by partition and region: check the
+  [PrivateLink list](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html)
+  or `aws ec2 describe-vpc-endpoint-services` before you add one.
+- The module looks up every interface service name with
+  `data "aws_vpc_endpoint_service"`, so a name that does not exist in the
+  region fails at plan instead of at apply. Plan needs
+  `ec2:DescribeVpcEndpointServices`.
+- A `-fips` endpoint only helps clients that request the FIPS hostname
+  (`use_fips_endpoint = true`, `AWS_USE_FIPS_ENDPOINT=true`, or the
+  `*.dkr.ecr-fips` registry host). Deploying this module does not by itself
+  meet a FIPS-validated-crypto requirement.
+- The commercial defaults (`kms-fips`, `ec2-fips`, `sts-fips` plus the
+  standard list) were checked against the commercial PrivateLink list.
+
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` `us-gov-west-1` with
+  FIPS endpoints on 2026-12-06, using the defaults below. The plan showed
+  16 resources to add.
+- On the same date, `describe-vpc-endpoint-services` in `us-gov-east-1`
+  listed every default service too. No plan was run there.
+- us-gov-west-1 has no `ec2-fips`, `sts-fips`, `sqs-fips`, `rds-fips` or
+  `dynamodb-fips` endpoint service. It does have `kms-fips`,
+  `secretsmanager-fips`, `ecr-fips.api`, `ecr-fips.dkr`, `ecs-fips`,
+  `s3-fips` and `ebs-fips`.
+- With both lists left `null` in `aws-us-gov`, the module creates
+  `kms-fips`, `secretsmanager-fips`, `ecr-fips.api` and `ecr-fips.dkr`, the
+  standard list plus plain `ec2` and `sts`, and the S3 gateway endpoint.
+  That is 14 interface endpoints, each billed per AZ per hour.
+- To cut cost, set both lists yourself. Drop a standard endpoint
+  (for example `secretsmanager`) only when every client uses its FIPS
+  hostname.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
@@ -54,8 +73,8 @@ module "fips_vpc_endpoints" {
 | vpc_cidr | VPC CIDR block allowed to communicate with endpoints | `string` | n/a | yes |
 | vpc_id | VPC ID where endpoints will be provisioned | `string` | n/a | yes |
 | environment | Deployment environment name | `string` | `"fedramp"` | no |
-| fips_endpoint_services | FIPS-suffixed VPC endpoint services to create (e.g. 'kms-fips' resolves to com.amazonaws.<region>.kms-fips). The default covers kms, ec2 and sts. AWS publishes many more -fips service names (s3-fips, sqs-fips, dynamodb-fips, rds-fips, ebs-fips, ...) — add any your workload uses, after confirming availability in your region: https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html | `list(string)` | ```[ "kms-fips", "ec2-fips", "sts-fips" ]``` | no |
-| standard_endpoint_services | List of AWS services needed for typical SSM/Session-Manager-based connectivity that do NOT have a distinct FIPS-suffixed VPC endpoint service name as of this writing (confirmed against AWS's PrivateLink service list). Where AWS does offer FIPS access to these services, it works through an alternate FIPS-labeled private DNS hostname on this SAME endpoint (e.g. monitoring-fips.<region>.amazonaws.com resolving through the ordinary 'monitoring' endpoint) — that's an application/ SDK-level configuration choice (which hostname your client requests), not a separate piece of infrastructure this module can create. Don't assume these endpoints provide FIPS-validated cryptography just because they're deployed as part of a "FIPS" module — verify your application is actually requesting the FIPS hostname if that matters for your compliance boundary. | `list(string)` | ```[ "secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring" ]``` | no |
+| fips_endpoint_services | FIPS-suffixed VPC endpoint services to create (e.g. 'kms-fips' resolves to com.amazonaws.<region>.kms-fips). null picks a default by partition: commercial gets kms-fips, ec2-fips and sts-fips; GovCloud (aws-us-gov) gets kms-fips, secretsmanager-fips, ecr-fips.api and ecr-fips.dkr, because us-gov-west-1 has no ec2-fips or sts-fips service. Which -fips services exist differs by partition and region (for example sqs-fips, rds-fips and dynamodb-fips exist in some commercial regions but not in us-gov-west-1). A name that does not exist in the region fails at plan. https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html | `list(string)` | `null` | no |
+| standard_endpoint_services | Ordinary (non -fips) interface endpoints. null picks a default by partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api, ecr.dkr, logs and monitoring everywhere, plus ec2 and sts in GovCloud (aws-us-gov). These endpoints answer the standard service hostnames. Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips, ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the *.dkr.ecr-fips registry host); the standard endpoint stays for clients that do not. Deploying these endpoints does not by itself give FIPS-validated cryptography. | `list(string)` | `null` | no |
 
 ## Outputs
 

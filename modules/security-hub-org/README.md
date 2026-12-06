@@ -50,6 +50,30 @@ left true) before the first apply: changing `enable_default_standards`
 later makes the AWS provider replace the hub, which disables Security Hub
 in the account first.
 
+## Prerequisites
+
+Most Security Hub CSPM controls are backed by AWS Config rules. Turn on
+AWS Config recording in every account and region where standards are
+enabled (see `modules/config-conformance-pack`), or those controls report
+failures or no data. Config bills per configuration item, separately from
+Security Hub. This applies in every partition.
+
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06: 4 resources. The NIST standards
+  ARN rendered as
+  `arn:aws-us-gov:securityhub:us-gov-west-1::standards/nist-800-53/v/5.0.0`,
+  and `describe-standards` in that region lists the same ARN.
+- No input changes are needed. The ARN is built from `data.aws_partition`
+  and the provider's region.
+- Designate the delegated administrator first, as described in Notes. The
+  plan passes without a designation, but the organization configuration
+  fails when it is created.
+- For a low-cost test org, set `enable_default_standards = false` and
+  `auto_enable_standards = false` to keep NIST SP 800-53 only.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

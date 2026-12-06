@@ -102,9 +102,30 @@ module "weak_tls_traffic_detector" {
 ```
 
 Deploy it in each account and region whose load balancers you want to
-read, or once next to the CloudTrail log group for CloudTrail only. It
-works the same in GovCloud: every ARN is built from the current
-partition, and `use_fips_endpoint` defaults to `true`.
+read, or once next to the CloudTrail log group for CloudTrail only.
+
+The CloudTrail source needs a trail that delivers to CloudWatch Logs, in
+the same account and region as the module. With
+[`org-cloudtrail`](../org-cloudtrail/) set `enable_cloudwatch_logs = true`
+(CloudWatch Logs ingestion costs extra). An organization trail's log group
+exists only in the account that owns the trail, so deploy there for
+org-wide CloudTrail coverage. A member-account deploy sees CloudTrail only
+if that account has its own trail with a log group. Without a log group
+the query fails on every run and the error alarms fire; only the ELB
+source can work.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. CloudFront is not in
+GovCloud, so only the CloudTrail and ELB sources apply. In the test org the
+organization trail has no CloudWatch Logs delivery and the dev account has
+no log groups (checked read-only), so the CloudTrail source would fail
+there until `enable_cloudwatch_logs = true`.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Turning it on
 

@@ -32,6 +32,25 @@ module "ecr_hardened" {
   other way (e.g. a bare commit SHA) aren't covered by that rule and will
   accumulate — adjust the prefixes or add a rule if your tagging
   convention differs.
+- **Teardown.** The repository does not set `force_delete`, so a destroy
+  fails with `RepositoryNotEmptyException` while the repository holds
+  images. Delete the images first (`aws ecr batch-delete-image`). The CMK
+  then stays pending deletion for 30 days.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 3 resources. Every ARN is built
+from the partition, so the key policy names `arn:aws-us-gov:iam::<account>:root`. No
+inputs differ.
+
+- The FIPS endpoint `ecr-fips.us-gov-west-1.amazonaws.com` answered a
+  read-only `get-registry-scanning-configuration` call.
+- `scan_on_push` gives basic scanning while the registry scan type is
+  `BASIC` (the default). Enhanced scanning needs Amazon Inspector and a
+  registry-level `ENHANCED` setting, which this module does not manage.
+
+Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

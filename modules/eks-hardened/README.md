@@ -78,6 +78,22 @@ Still, read the plan before applying, and:
 3. If the cluster already runs a version that is in extended support, set
    `support_type = "EXTENDED"` until it is upgraded.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0): 7 to add.
+  Every ARN was in the `aws-us-gov` partition, and the logs service
+  principal was `logs.us-gov-west-1.amazonaws.com`.
+- No input changes are needed. `AmazonEKSClusterPolicy` and
+  `AmazonEKSClusterAdminPolicy` exist under `arn:aws-us-gov`.
+- On 2026-12-06, Kubernetes 1.35, 1.36 and 1.37 were in standard support
+  in `us-gov-west-1` (1.36 until 2027-08-01).
+- If SCPs in your org block VPN, Transit Gateway and VPC endpoints, run
+  `kubectl` from an EC2 instance in the cluster VPC. Reach it through SSM
+  Session Manager over a public IP or a NAT path, and launch it with
+  IMDSv2 required.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

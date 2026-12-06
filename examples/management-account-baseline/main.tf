@@ -52,6 +52,8 @@ module "org_governance" {
   source                         = "../../modules/org-governance"
   target_ou_or_account_ids       = var.target_ou_or_account_ids
   authorized_security_admin_arns = var.authorized_security_admin_arns
+  enable_ai_opt_out_policy       = var.enable_ai_opt_out_policy
+  enable_backup_policy           = var.enable_backup_policy
 }
 
 # CIS/Security Hub CloudWatch alarms on the org trail's log group. This

@@ -63,6 +63,21 @@ for example with a CloudFormation StackSet: attach the
 Without `member_role_name` only the management account's IAM is read, and
 the report says the member accounts were not checked.
 
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. Deploy it in the management
+account in `us-gov-west-1`, where Identity Center and the Organizations
+endpoint live in the test org. Read-only calls with FIPS on reached
+Organizations, IAM, STS, CloudTrail, SNS and X-Ray. The Identity Center
+clients use the standard endpoint, which is the FIPS one in GovCloud. The
+GovCloud CloudTrail events (`UserAuthentication`, `Federate`,
+`GetRoleCredentials`) have the shape the Lambda parses.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
+
 ## Exemptions
 
 - `excluded_account_ids` skips whole accounts.

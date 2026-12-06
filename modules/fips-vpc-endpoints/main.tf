@@ -1,8 +1,36 @@
 locals {
-  region = data.aws_region.current.name
+  region   = data.aws_region.current.region
+  govcloud = data.aws_partition.current.partition == "aws-us-gov"
+
+  # -fips PrivateLink services differ by partition. us-gov-west-1 (checked
+  # 2026-12-06) has kms-fips, secretsmanager-fips and ecr-fips.api/.dkr, but
+  # no ec2-fips or sts-fips, so GovCloud gets the plain ec2/sts endpoints.
+  fips_endpoint_services = var.fips_endpoint_services != null ? var.fips_endpoint_services : local.govcloud ? [
+    "kms-fips",
+    "secretsmanager-fips",
+    "ecr-fips.api",
+    "ecr-fips.dkr",
+  ] : ["kms-fips", "ec2-fips", "sts-fips"]
+
+  standard_endpoint_services = var.standard_endpoint_services != null ? var.standard_endpoint_services : concat(
+    ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring"],
+    local.govcloud ? ["ec2", "sts"] : [],
+  )
 }
 
 data "aws_region" "current" {}
+
+data "aws_partition" "current" {}
+
+# Plan-time existence check: a service name that is not offered in this
+# region fails here ("no matching EC2 VPC Endpoint Service found") instead of
+# at apply with InvalidServiceName.
+data "aws_vpc_endpoint_service" "interface" {
+  for_each = toset(concat(local.fips_endpoint_services, local.standard_endpoint_services))
+
+  service_name = "com.amazonaws.${local.region}.${each.value}"
+  service_type = "Interface"
+}
 
 # Security Group for FIPS Interface Endpoints (TLS only, no outbound egress required)
 resource "aws_security_group" "endpoints" {
@@ -28,7 +56,7 @@ resource "aws_security_group" "endpoints" {
 
 # Interface Endpoints with a dedicated FIPS-suffixed service name
 resource "aws_vpc_endpoint" "fips_services" {
-  for_each = toset(var.fips_endpoint_services)
+  for_each = toset(local.fips_endpoint_services)
 
   vpc_id              = var.vpc_id
   service_name        = "com.amazonaws.${local.region}.${each.value}"
@@ -46,7 +74,7 @@ resource "aws_vpc_endpoint" "fips_services" {
 # service name (see variables.tf for why these are separate — these are
 # ordinary interface endpoints, not FIPS-specific ones)
 resource "aws_vpc_endpoint" "standard_services" {
-  for_each = toset(var.standard_endpoint_services)
+  for_each = toset(local.standard_endpoint_services)
 
   vpc_id              = var.vpc_id
   service_name        = "com.amazonaws.${local.region}.${each.value}"

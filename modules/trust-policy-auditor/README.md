@@ -265,9 +265,22 @@ An existing read-only audit role works too, if it allows
 `ram:GetResourceShares` and `ram:GetResourceShareAssociations` and trusts
 the Lambda role.
 
-Works the same in GovCloud. `use_fips_endpoint` defaults to `true`; every
-API it calls resolves to a FIPS endpoint in us-east-1, us-east-2 and
-us-west-2. Check the regions you list in `regions` if you add others.
+`use_fips_endpoint` defaults to `true`. In commercial AWS every API it calls
+resolves to a FIPS endpoint in us-east-1, us-east-2 and us-west-2. Check the
+regions you list in `regions` if you add others.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. Set `regions` to GovCloud regions, for example
+`["us-gov-west-1", "us-gov-east-1"]`. FIPS endpoints for STS, IAM, Lambda, RAM, Organizations and SNS were
+checked for `us-gov-west-1`. With FIPS on, IAM resolves to `iam.us-gov.amazonaws.com`, Lambda to
+`lambda-fips.us-gov-west-1.amazonaws.com`, and the others to their regional
+`us-gov-west-1` hosts, which are the FIPS endpoints in that partition.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Control mapping
 

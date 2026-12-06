@@ -69,6 +69,30 @@ module "iam_access_control" {
   second lock that starts to matter only if role or user management is
   added to the boundary.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints (`use_fips_endpoint = true`) on 2026-12-06. No
+  inputs change; ARNs come from the partition data source.
+- The GovCloud root user cannot sign in to the console
+  ([AWS docs](https://docs.aws.amazon.com/govcloud-us/latest/UserGuide/signing-into-govcloud.html)),
+  so the root-usage rule catches only root access-key (API) use. Ignore
+  the commercial advice to deploy in `us-east-1`; that region does not
+  exist in `aws-us-gov`.
+- Global IAM and STS events arrive in `us-gov-west-1`. Deploy the module
+  (or at least the root-usage rule, topic and target) in `us-gov-west-1`
+  and also in `us-gov-east-1` to catch root calls to regional services
+  there.
+- The rule needs a CloudTrail trail that logs management events in each
+  region where it runs. A multi-region or organization trail covers this.
+- An SCP that denies root (for example a `DenyRootUser` statement) does
+  not stop the alert: CloudTrail still logs the denied call. SCPs do not
+  apply to the management account, so there the alert is the only control.
+- If the organization already has an `ORGANIZATION` external-access
+  analyzer, the default `analyzer_type = "ACCOUNT"` adds a second,
+  overlapping one in this account, plus a billed unused-access analyzer.
+- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

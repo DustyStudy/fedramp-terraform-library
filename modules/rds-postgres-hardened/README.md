@@ -37,8 +37,8 @@ module "rds_postgres_hardened" {
   hardcoded, not variables — deleting this instance via `terraform
   destroy` will fail until you deliberately disable deletion protection,
   and a final snapshot is always taken. That's intentional for a
-  FedRAMP-track database; adjust in your root config if this module is
-  reused for non-production/ephemeral databases.
+  FedRAMP-track database. A root config cannot change either setting; see
+  Teardown below.
 - `engine_version` defaults to the major version only (`"16"`). With
   `auto_minor_version_upgrade = true`, RDS picks the current minor version
   and later minor upgrades do not show as drift. Setting a full version
@@ -68,6 +68,38 @@ module "rds_postgres_hardened" {
   RDS creates a log group only when it first writes to it, so the
   `upgrade` group may not exist yet; leave out its `import` block in that
   case.
+
+## Teardown
+
+1. Turn off deletion protection outside Terraform:
+   `aws rds modify-db-instance --db-instance-identifier <db_name> --no-deletion-protection --apply-immediately`.
+2. Run `terraform destroy`. RDS takes `<db_name>-final-snapshot`, deletes
+   the automated backups, and the module's CMK is scheduled for deletion
+   in 30 days.
+3. The final snapshot is encrypted with that CMK and is not in Terraform
+   state. It cannot be restored once the key is pending deletion. To keep
+   it, copy it under another key first, or cancel the key deletion inside
+   the 30-day window and then turn the key back on with
+   `aws kms enable-key` (a cancelled key stays disabled). Otherwise delete it with
+   `aws rds delete-db-snapshot`.
+4. The snapshot bills as snapshot storage until you delete it.
+5. The snapshot name is fixed, so a later destroy with the same `db_name`
+   fails while the old snapshot still exists.
+
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06: 9 resources. Every ARN used
+  `arn:aws-us-gov:`, and the service principals were
+  `logs.us-gov-west-1.amazonaws.com` and `monitoring.rds.amazonaws.com`.
+- No input changes are needed. ARNs come from `data.aws_partition`.
+- PostgreSQL 16 (family `postgres16`) is offered in `us-gov-west-1`, and
+  `db.r6g.large` and `db.t4g.micro` both support Multi-AZ, gp3,
+  Performance Insights, IAM authentication and Enhanced Monitoring there.
+- The defaults (`db.r6g.large`, Multi-AZ, 100 GB) cost hundreds of dollars
+  a month. For a test run, set `instance_class = "db.t4g.micro"` and
+  `allocated_storage = 20`.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

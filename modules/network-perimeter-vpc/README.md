@@ -111,6 +111,17 @@ module "fips_vpc_endpoints" {
   apply once with `dns_firewall_mutation_protection = false`, then apply
   the removal.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0,
+  `enable_dns_firewall = true`, other inputs default): 28 to add. Every
+  ARN was in the `aws-us-gov` partition, and subnets went to
+  `us-gov-west-1a` and `us-gov-west-1b`.
+- No input changes are needed. The Route 53 Resolver DNS Firewall API
+  answers in `us-gov-west-1` and lists the AWS managed domain lists.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

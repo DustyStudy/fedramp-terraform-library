@@ -286,3 +286,23 @@ run "rejects_pattern_over_1024_characters" {
 
   expect_failures = [aws_cloudwatch_log_metric_filter.secret_reads]
 }
+
+run "rejects_missing_log_group_name" {
+  command = plan
+
+  variables {
+    cloudtrail_log_group_name = null
+  }
+
+  expect_failures = [var.cloudtrail_log_group_name]
+}
+
+run "rejects_empty_log_group_name" {
+  command = plan
+
+  variables {
+    cloudtrail_log_group_name = " "
+  }
+
+  expect_failures = [var.cloudtrail_log_group_name]
+}

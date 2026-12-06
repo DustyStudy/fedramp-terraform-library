@@ -159,9 +159,22 @@ An existing read-only audit role works too, if it allows
 `ec2:DescribeSecurityGroups` and `iam:GetAccountAuthorizationDetails` and
 trusts the Lambda role.
 
-Works the same in GovCloud. `use_fips_endpoint` defaults to `true`; every
-API it calls resolves to a FIPS endpoint in us-east-1, us-east-2 and
-us-west-2. Check the regions you list in `regions` if you add others.
+`use_fips_endpoint` defaults to `true`. In commercial AWS every API it calls
+resolves to a FIPS endpoint in us-east-1, us-east-2 and us-west-2. Check the
+regions you list in `regions` if you add others.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. Set `regions` to GovCloud regions, for example
+`["us-gov-west-1", "us-gov-east-1"]`. FIPS endpoints for STS, Organizations, SNS, RDS and IAM were
+checked for `us-gov-west-1`. GovCloud has no `ec2-fips` host; with FIPS on, the SDK sends EC2 calls to
+`ec2.<region>.amazonaws.com`. That was checked in the SDK endpoint rules
+only, not by a Lambda run.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Control mapping
 

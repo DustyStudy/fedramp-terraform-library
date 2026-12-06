@@ -55,6 +55,31 @@ module "guardduty_org" {
   feature resources to the plan. The protections are already on, so
   nothing changes in the account.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06. With the defaults the plan had 17
+  resources, all five protections `ENABLED`, and every ARN in the
+  `aws-us-gov` partition.
+- No input changes are needed. ARNs come from `data.aws_partition`, and
+  `events.amazonaws.com` is the same service principal in GovCloud.
+- The AWS GovCloud GuardDuty page and the GuardDuty region page list no
+  protection plan as unavailable in GovCloud, and the GovCloud page
+  documents Runtime Monitoring setup there. So no feature is guarded off
+  by default. Feature names were not yet checked against a live GovCloud
+  detector. The GovCloud page does list differences, none of
+  which change this module's inputs: some EKS and IAM finding types,
+  entity lists and member invitation emails are missing, and Malware
+  Protection skips Marketplace instances. See
+  [GuardDuty in AWS GovCloud (US)](https://docs.aws.amazon.com/govcloud-us/latest/UserGuide/govcloud-guardduty.html).
+- GuardDuty, EventBridge and SNS have no `-fips` hostnames in
+  `us-gov-west-1`. With `use_fips_endpoint = true` the SDK uses their
+  standard GovCloud endpoints; KMS uses `kms-fips`.
+- Run it in the GuardDuty delegated administrator account, not the
+  management account, after the management account has created
+  `aws_guardduty_organization_admin_account`.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

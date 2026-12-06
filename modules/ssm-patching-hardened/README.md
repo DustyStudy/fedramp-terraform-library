@@ -42,6 +42,23 @@ module "ssm_patching_hardened" {
   the logs to a bucket you already have.
 - The patch task runs on 50% of targets at a time and stops after 10% of
   them fail (`max_concurrency`, `max_errors`).
+- **Teardown.** Both buckets are versioned with `force_destroy = false`, so
+  a destroy fails with `BucketNotEmpty` until every object version and
+  delete marker is removed. Empty both buckets, the patch-log bucket and its
+  access-log bucket, after the last access-log delivery (logs can arrive
+  hours late). See docs/LIVE-PROOF.md. The CMK stays pending deletion for 30
+  days.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 22 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. Read-only calls in
+`us-gov-west-1` found the AWS-owned objects the module uses:
+`AWS-RunPatchBaseline` (Active) and the
+`AmazonSSMMaintenanceWindowRole` managed policy.
+
+Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

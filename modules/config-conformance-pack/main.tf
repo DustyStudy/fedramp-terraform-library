@@ -8,7 +8,7 @@
 
 locals {
   account_id  = data.aws_caller_identity.current.account_id
-  region      = data.aws_region.current.name
+  region      = data.aws_region.current.region
   partition   = data.aws_partition.current.partition
   bucket_name = coalesce(var.existing_bucket_name, var.config_bucket_name != "" ? var.config_bucket_name : "aws-config-${local.account_id}-${local.region}")
 

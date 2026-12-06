@@ -38,6 +38,18 @@ module "iam_password_policy" {
   passwords, so IA-5(1)(a)–(b) need an IdP that does (prefer Identity
   Center over IAM users).
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints (`use_fips_endpoint = true`) on 2026-12-06. The plan
+  was 1 to add. No inputs change; the module has no ARNs or region values.
+- With an SCP that denies IAM user credentials (for example aws-org-guardrails
+  `scp-baseline` with `deny_iam_user_credentials = true`), only the exempt
+  admin and deploy principals can create IAM users or console passwords.
+  The policy then covers just those users (for example break-glass), and it
+  remains the IA-5(1) evidence. Keep it applied.
+- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

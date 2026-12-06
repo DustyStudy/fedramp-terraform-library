@@ -241,3 +241,48 @@ run "failed_runs_alarm_and_are_not_retried" {
     error_message = "The CMK must let this account's CloudWatch alarms publish to the encrypted topic."
   }
 }
+
+run "govcloud_partition_and_region" {
+  command = plan
+
+  variables {
+    member_role_name = "audit-read"
+  }
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_role_policy.lambda_exec.policy).Statement :
+      s.Resource == "arn:aws-us-gov:iam::*:role/audit-read" if contains(s.Action, "sts:AssumeRole")
+    ])
+    error_message = "In GovCloud sts:AssumeRole must target an aws-us-gov role ARN."
+  }
+
+  assert {
+    condition     = jsondecode(aws_kms_key.log_encryption.policy).Statement[0].Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    error_message = "In GovCloud the key policy must name the aws-us-gov account root."
+  }
+
+  assert {
+    condition     = jsondecode(aws_kms_key.log_encryption.policy).Statement[1].Principal.Service == "logs.us-gov-west-1.amazonaws.com"
+    error_message = "In GovCloud the logs principal must be logs.us-gov-west-1.amazonaws.com."
+  }
+
+  assert {
+    condition     = startswith(jsondecode(aws_kms_key.log_encryption.policy).Statement[1].Condition.ArnLike["kms:EncryptionContext:aws:logs:arn"], "arn:aws-us-gov:logs:us-gov-west-1:123456789012:")
+    error_message = "In GovCloud the log-group encryption context must use the aws-us-gov partition."
+  }
+}

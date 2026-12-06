@@ -147,3 +147,26 @@ run "rejects_unknown_configuration_type" {
 
   expect_failures = [var.organization_configuration_type]
 }
+
+run "govcloud_partition_standards_arn" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  assert {
+    condition     = aws_securityhub_standards_subscription.nist_800_53[0].standards_arn == "arn:aws-us-gov:securityhub:us-gov-west-1::standards/nist-800-53/v/5.0.0"
+    error_message = "The NIST 800-53 standards ARN must use the GovCloud partition and region."
+  }
+}

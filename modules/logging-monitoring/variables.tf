@@ -1,6 +1,12 @@
 variable "cloudtrail_log_group_name" {
   type        = string
   description = "Name of the CloudWatch Logs log group receiving CloudTrail management events (the log_group_name output of modules/org-cloudtrail)."
+
+  # org-cloudtrail's log_group_name output is null when enable_cloudwatch_logs = false.
+  validation {
+    condition     = try(trimspace(var.cloudtrail_log_group_name) != "", false)
+    error_message = "cloudtrail_log_group_name must be set to the CloudTrail log group name (this check cannot confirm the group exists). It is null when org-cloudtrail runs with enable_cloudwatch_logs = false; turn that on or pass the trail's log group name."
+  }
 }
 
 variable "expected_secret_readers" {

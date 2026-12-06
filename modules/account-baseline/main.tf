@@ -189,7 +189,7 @@ data "aws_iam_policy_document" "backup_kms" {
 resource "aws_kms_key" "backup" {
   count                   = local.create_backup_kms_key ? 1 : 0
   description             = "CMK for the AWS Backup vault ${var.backup_vault_name}"
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.backup_vault_kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.backup_kms[0].json
 }

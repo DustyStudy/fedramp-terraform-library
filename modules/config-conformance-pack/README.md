@@ -51,6 +51,27 @@ enables Config recording without a conformance pack.
   exclusion strategy, which records global IAM types in every region:
   exclude them in all but one region.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06 (hashicorp/aws 6.75.0): 20 to add.
+  Every ARN was in the `aws-us-gov` partition, and the default bucket was
+  `aws-config-<account>-us-gov-west-1`.
+- No input changes are needed. ARNs come from `data.aws_partition`.
+  `AWS_ConfigRole` exists under `arn:aws-us-gov:iam::aws:policy/service-role/`.
+- The conformance pack is a custom pack: AWS deploys the template exactly
+  as written. Only managed packs drop rules a region does not support. If
+  you start from the commercial FedRAMP Moderate sample, check each rule's
+  `SourceIdentifier` against AWS Config rule availability in your GovCloud
+  region and remove the missing ones first. This list was not checked
+  here. Put `template_s3_uri` in a bucket in the same GovCloud partition.
+- Not GovCloud-specific: if an SCP such as the aws-org-guardrails
+  scp-baseline `ProtectAuditLogging` statement denies
+  `config:PutConfigurationRecorder`, `PutDeliveryChannel` and the matching
+  deletes, create and delete this module's recorder and delivery channel
+  as a principal that SCP exempts.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

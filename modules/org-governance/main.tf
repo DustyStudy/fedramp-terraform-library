@@ -2,6 +2,9 @@ locals {
   # $account is AWS Backup Organizations Policy's per-account placeholder.
   copy_destination_vault_arn = "arn:${local.partition}:backup:${var.copy_destination_region}:$account:backup-vault:${var.backup_vault_name}"
   partition                  = data.aws_partition.current.partition
+  # GovCloud organizations have no AISERVICES_OPT_OUT_POLICY or BACKUP_POLICY type.
+  enable_ai_opt_out_policy = coalesce(var.enable_ai_opt_out_policy, local.partition != "aws-us-gov")
+  enable_backup_policy     = coalesce(var.enable_backup_policy, local.partition != "aws-us-gov")
 }
 
 # --- 1. Workload Perimeter SCP (Root User, Direct IGW, Local IAM Users, S3 Object Lock) ---
@@ -108,7 +111,7 @@ resource "aws_organizations_policy" "workload_perimeter" {
 
 # --- 2. AI Services Opt-Out Policy (Data Sovereignty / MP-2) ---
 resource "aws_organizations_policy" "ai_opt_out" {
-  count = var.enable_ai_opt_out_policy ? 1 : 0
+  count = local.enable_ai_opt_out_policy ? 1 : 0
 
   name        = "fedramp-ai-opt-out-policy"
   description = "Opt out of AWS AI/ML services training on organizational data"
@@ -127,7 +130,7 @@ resource "aws_organizations_policy" "ai_opt_out" {
 
 # --- 3. Centralized Backup Policy (WORM / CP-9) ---
 resource "aws_organizations_policy" "backup_policy" {
-  count = var.enable_backup_policy ? 1 : 0
+  count = local.enable_backup_policy ? 1 : 0
 
   name        = "fedramp-centralized-backup-policy"
   description = var.copy_destination_region == "" ? "Enforces automated daily backups" : "Enforces automated daily backups with a cross-region copy"
@@ -214,13 +217,13 @@ resource "aws_organizations_policy_attachment" "perimeter_attachment" {
 }
 
 resource "aws_organizations_policy_attachment" "ai_opt_out_attachment" {
-  count     = var.enable_ai_opt_out_policy ? length(var.target_ou_or_account_ids) : 0
+  count     = local.enable_ai_opt_out_policy ? length(var.target_ou_or_account_ids) : 0
   policy_id = aws_organizations_policy.ai_opt_out[0].id
   target_id = var.target_ou_or_account_ids[count.index]
 }
 
 resource "aws_organizations_policy_attachment" "backup_attachment" {
-  count     = var.enable_backup_policy ? length(var.target_ou_or_account_ids) : 0
+  count     = local.enable_backup_policy ? length(var.target_ou_or_account_ids) : 0
   policy_id = aws_organizations_policy.backup_policy[0].id
   target_id = var.target_ou_or_account_ids[count.index]
 }

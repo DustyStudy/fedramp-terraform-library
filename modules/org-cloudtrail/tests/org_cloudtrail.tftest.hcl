@@ -21,7 +21,7 @@ override_data {
 override_data {
   target = data.aws_region.current
   values = {
-    name = "us-gov-west-1"
+    region = "us-gov-west-1"
   }
 }
 

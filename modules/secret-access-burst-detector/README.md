@@ -90,8 +90,16 @@ module "secret_access_burst_detector" {
 ```
 
 Deploy it in the account and region that hold the CloudTrail log group.
-Works the same in GovCloud: every ARN is built from the current
-partition, and `use_fips_endpoint` defaults to `true`.
+
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. It needs a CloudTrail log
+group in the same account and region, as in commercial AWS.
+The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Turning it on
 

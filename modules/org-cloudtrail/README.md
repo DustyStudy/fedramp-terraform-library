@@ -38,6 +38,24 @@ module "org_cloudtrail" {
   and log file validation stay on. S3 data events stay on unless
   `log_s3_data_events = false`.
 
+## GovCloud
+
+- Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
+  with FIPS endpoints on, on 2026-12-06: 20 resources. Every ARN used
+  `arn:aws-us-gov:`, and CloudWatch Logs used its regional principal
+  `logs.us-gov-west-1.amazonaws.com`.
+- No input changes are needed. ARNs come from `data.aws_partition`.
+- The organization must have CloudTrail trusted access enabled
+  (`cloudtrail.amazonaws.com` among the enabled service principals).
+- The all-S3 data event selector renders as `arn:aws-us-gov:s3`. AWS
+  documents no partial-ARN form for GovCloud, and CloudTrail checks it
+  only when the trail is created, so a plan cannot prove it.
+- Cost: if the organization already has an org trail, this one bills a
+  second, paid copy of management events. S3 data events are on by
+  default (`log_s3_data_events = true`) and also bill. For a central log
+  archive, see "Bring your own bucket and key" above.
+- Live results: see docs/LIVE-PROOF.md.
+
 <!-- BEGIN_TF_DOCS -->
 ## Inputs
 

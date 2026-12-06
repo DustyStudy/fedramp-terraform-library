@@ -202,3 +202,36 @@ run "aws_managed_policies_are_readable_and_nothing_else_in_iam" {
     error_message = "IAM read access must be limited to AWS-managed policies."
   }
 }
+
+run "govcloud_partition_and_region" {
+  command = plan
+
+  override_data {
+    target = data.aws_partition.current
+    values = {
+      partition = "aws-us-gov"
+    }
+  }
+
+  override_data {
+    target = data.aws_region.current
+    values = {
+      region = "us-gov-west-1"
+    }
+  }
+
+  assert {
+    condition     = jsondecode(aws_kms_key.log_encryption.policy).Statement[0].Principal.AWS == "arn:aws-us-gov:iam::123456789012:root"
+    error_message = "In GovCloud the key policy must name the aws-us-gov account root."
+  }
+
+  assert {
+    condition     = jsondecode(aws_kms_key.log_encryption.policy).Statement[1].Principal.Service == "logs.us-gov-west-1.amazonaws.com"
+    error_message = "In GovCloud the logs principal must be logs.us-gov-west-1.amazonaws.com."
+  }
+
+  assert {
+    condition     = startswith(jsondecode(aws_kms_key.log_encryption.policy).Statement[1].Condition.ArnLike["kms:EncryptionContext:aws:logs:arn"], "arn:aws-us-gov:logs:us-gov-west-1:123456789012:")
+    error_message = "In GovCloud the log-group encryption context must use the aws-us-gov partition."
+  }
+}

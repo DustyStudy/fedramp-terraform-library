@@ -99,7 +99,18 @@ module "identity_center_access_auditor" {
 }
 ```
 
-Works the same in GovCloud.
+## GovCloud
+
+Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
+`use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
+`arn:aws-us-gov:` partition. No inputs differ. Deploy it in the management
+account (or the delegated administrator) in the region where Identity
+Center runs; in the test org that is `us-gov-west-1`. Read-only calls with
+FIPS on resolved to `sso.us-gov-west-1`, `identitystore.us-gov-west-1`,
+`iam.us-gov`, `organizations.us-gov-west-1` and `sns.us-gov-west-1`
+(all `.amazonaws.com`). The module has not been deployed in GovCloud.
+
+Live results: see docs/LIVE-PROOF.md.
 
 ## Control mapping
 

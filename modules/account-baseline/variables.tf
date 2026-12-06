@@ -101,6 +101,17 @@ variable "backup_vault_kms_key_arn" {
   default     = ""
 }
 
+variable "backup_vault_kms_key_deletion_window_in_days" {
+  description = "Waiting period (7-30 days) before the module-created backup vault CMK is deleted after it is destroyed."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.backup_vault_kms_key_deletion_window_in_days >= 7 && var.backup_vault_kms_key_deletion_window_in_days <= 30
+    error_message = "backup_vault_kms_key_deletion_window_in_days must be between 7 and 30."
+  }
+}
+
 variable "create_backup_vault_kms_key" {
   description = "Create the dedicated backup vault CMK. Leave null to decide from backup_vault_kms_key_arn; set false when that key is created in the same plan, where its ARN is not known yet."
   type        = bool
