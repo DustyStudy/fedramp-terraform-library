@@ -21,17 +21,17 @@ external change), N/A.
 | # | Criterion | Status | Evidence / blocker |
 |---|-----------|--------|--------------------|
 | 1 | `terraform fmt -check -recursive` passes | PASS | Local, release branch, 2026-12-06, and CI |
-| 2 | TFLint (`--minimum-failure-severity=warning`) passes | OPEN | CI on the release PR (not run locally) |
-| 3 | Module README tables match terraform-docs | OPEN | CI on the release PR |
-| 4 | Every module and root validates; `terraform test` passes at floor and latest versions | PASS (local) | Release branch, TF 1.16.6: `terraform validate` 39/39 directories; `terraform test` 379 runs in 29 directories, all pass. `identity-center-access-auditor` failed 1 run once while another test run shared the plugin cache, and passed 13/13 on rerun (the intermittent archive-provider crash). Floor and latest legs: CI |
-| 5 | Committed root lock files complete | OPEN | CI on the release PR |
+| 2 | TFLint (`--minimum-failure-severity=warning`) passes | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517 (not run locally) |
+| 3 | Module README tables match terraform-docs | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517 |
+| 4 | Every module and root validates; `terraform test` passes at floor and latest versions | PASS (local) | Release branch, TF 1.16.6: `terraform validate` 39/39 directories; `terraform test` 379 runs in 29 directories, all pass. `identity-center-access-auditor` failed 1 run once while another test run shared the plugin cache, and passed 13/13 on rerun (the intermittent archive-provider crash). Floor (TF 1.12.0) and latest (TF 1.17.2) legs pass in PR DustyStudy/fedramp-terraform-library#126 at `f6daf93` |
+| 5 | Committed root lock files complete | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517 |
 | 6 | Lambda/script unit tests and ruff pass | PASS | Release branch: pytest 525 passed, `ruff check` clean |
-| 7 | SQL role audit passes on PostgreSQL 16 | OPEN | CI on the release PR |
-| 8 | Security Scan (gitleaks, Checkov, Trivy, zizmor) and CodeQL pass | OPEN | CI on the release PR |
+| 7 | SQL role audit passes on PostgreSQL 16 | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517 |
+| 8 | Security Scan (gitleaks, Checkov, Trivy, zizmor) and CodeQL pass; no open code-scanning, Dependabot or secret-scanning alerts | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517; alert APIs returned 0 open for all three, 2026-12-06 |
 | 9 | Independent security review of the release diff: no open blocker or should-fix | PASS | #125 had two Codex reviews (findings fixed in the PR). An Opus review of `v4.2.1..54ada96` (proof/ excluded) found 0 blockers, 2 should-fix and 5 nits, all fixed below (R1-R7) |
 | 10 | Docs consistent: CHANGELOG, module READMEs, links, `?ref=` pins | PASS | `?ref=v5.0.0` in README, `stale-account-detector` README and SECURITY.md; no `v4.2.1` pin left outside history |
 | 11 | Release PR: CHANGELOG `[5.0.0]` section with upgrade notes, README `?ref=v5.0.0`, README test summary | PASS | `release.yml`'s awk extracts the 5.0.0 section (upgrade notes first) |
-| 12 | Full CI green on the release PR head | OPEN | |
+| 12 | Full CI green on the release PR head | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517: all 13 checks pass. This docs-only checklist commit reruns CI before merge |
 | 13 | Live checks of changed behaviour | PASS (partial) | All 25 modules deployed and probed in a GovCloud test organization on 2026-12-06, 112/116 checks, misses explained (`docs/LIVE-PROOF.md`). The review fixes R1, R2, R5 and R7 are covered by tests only. The ELB log path of `weak-tls-traffic-detector` has not run against real ALB/NLB logs |
 | 14 | Tag `v5.0.0` and `release.yml` publishes attested assets | OPEN | |
 
