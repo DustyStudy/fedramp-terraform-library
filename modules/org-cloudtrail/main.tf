@@ -467,6 +467,7 @@ resource "aws_iam_role_policy" "cloudtrail_to_cloudwatch" {
 
 # --- CloudTrail Resource ---
 resource "aws_cloudtrail" "org" {
+  #checkov:skip=CKV2_AWS_10:CloudWatch Logs delivery is on by default; enable_cloudwatch_logs = false is a deliberate low-cost opt-out (logs stay in S3)
   name                          = var.trail_name
   is_organization_trail         = true
   is_multi_region_trail         = true
