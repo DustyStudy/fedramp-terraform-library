@@ -416,7 +416,10 @@ Things the run showed about deploying in GovCloud:
   the run used a `credential_process` profile that exports the credentials.
 - The organization's `cost_guard` SCP denied resources the run needed. With
   the owner's approval it was detached from the Workloads OU at
-  2026-12-06 20:33:53 UTC and reattached by the teardown script.
+  2026-12-06 20:33:53 UTC and reattached by the teardown script at
+  23:07:14 UTC. A readback of every root and OU attachment afterwards
+  matched the layout before the run, and all four proof stacks' state was
+  empty.
 
 ## What the run could not do
 
