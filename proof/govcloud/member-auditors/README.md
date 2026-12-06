@@ -43,8 +43,8 @@ management stack needs this stack applied; the two can go in either order.
 
 ## Teardown Terraform cannot do
 
-- The four KMS keys go to pending deletion: the trail key for 7 days, the
-  three module keys for 30 (the modules fix that window). No charge while
+- The four KMS keys go to pending deletion for 7 days (the trail key and
+  the three module keys, via `kms_key_deletion_window_in_days`). No charge while
   pending; cancel and re-enable a key if a rerun needs it sooner.
 - Destroy this stack after (or with) the management stack. Otherwise the
   stale-account detector reports dev as not readable on its next run.

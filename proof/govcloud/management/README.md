@@ -49,18 +49,51 @@ for p in govcloud-mgmt-admin govcloud-security-admin govcloud-dev-admin; do
 done
 
 terraform init
-# A proof.tfplan left in the folder predates the GuardDuty step: never apply it.
-rm -f proof.tfplan
-# 1. GuardDuty detector, then the delegated-admin designation. Designating
-#    first would turn GuardDuty on in security and the module's detector
-#    would fail as already existing; the module's organization
-#    configuration needs the designation, hence a targeted first apply.
-terraform plan -target=aws_guardduty_organization_admin_account.security -out=gd.tfplan
-terraform apply gd.tfplan
-# 2. Everything else (Security Hub orders itself: hub, designation, org config).
+# 1-2. One plain apply. GuardDuty orders itself like Security Hub: the
+#      module's detector, then the delegated-admin designation, then the
+#      module's organization configuration (it gets the designation's ID
+#      through delegated_admin_account_id).
 terraform plan -out=proof.tfplan
 terraform apply proof.tfplan
 ```
+
+History: the first live apply (2026-12-06) predates `delegated_admin_account_id`
+in guardduty-org. Designating first would turn GuardDuty on in security and
+the module's detector would fail as already existing, and nothing made the
+module's organization configuration wait for the designation, so it needed a
+targeted step before the rest:
+
+```sh
+terraform plan -target=aws_guardduty_organization_admin_account.security -out=gd.tfplan
+terraform apply gd.tfplan
+terraform plan -out=proof.tfplan
+terraform apply proof.tfplan
+```
+
+### Live proof of the one-apply GuardDuty order
+
+Run on the applied stack, as the AccountAdmin roles (the org's
+`ProtectThreatDetection` SCP blocks `DeleteDetector` for anyone else).
+Destroy only the GuardDuty designation and the module, then rebuild them
+with one untargeted apply. The targeted destroy also takes the capture
+queue's subscription to the GuardDuty topic
+(`aws_sns_topic_subscription.security_capture["guardduty"]`), which depends
+on the module; the findings key enters its 7-day deletion window and the
+apply creates a new one.
+
+```sh
+terraform plan -destroy \
+  -target=aws_guardduty_organization_admin_account.security \
+  -target=module.guardduty_org \
+  -out=gd-destroy.tfplan
+terraform apply gd-destroy.tfplan
+# Expect: the plan creates the module's resources and the designation, no
+# -target, and the apply succeeds in one run.
+terraform plan -out=proof.tfplan
+terraform apply proof.tfplan
+```
+
+Then rerun the probe below; the guardduty-org checks must pass again.
 
 3. Apply `../member-auditors` (dev). It creates `ftlproof-stale-read`, the
    member role the stale-account detector here assumes (it trusts
@@ -134,9 +167,9 @@ anyone else in security.
 ### What Terraform cannot clean up
 
 - **Six KMS keys** (trail, CIS alarms, weak-TLS, Identity Center auditor,
-  stale-account detector, GuardDuty findings) enter a **30-day**
-  PendingDeletion window. The modules hardcode 30 days and expose no
-  input; org-cloudtrail's `existing_kms_key_arn` could avoid one, but the
+  stale-account detector, GuardDuty findings) enter a **7-day**
+  PendingDeletion window (`kms_key_deletion_window_in_days = 7` on each
+  module); org-cloudtrail's `existing_kms_key_arn` could avoid one, but the
   proof is of the module's own key policy. Whether pending keys bill was
   not checked.
 - The trail buckets' objects (step 2 above).

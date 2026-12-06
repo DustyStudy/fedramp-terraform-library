@@ -51,30 +51,35 @@ module "account_baseline" {
 }
 
 module "iam_access_control" {
-  source = "../../../modules/iam-access-control"
+  source                          = "../../../modules/iam-access-control"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
-  # Account analyzers. The org external-access analyzer lives in security.
-  # The module has no switch for the unused-access analyzer, which is billed
-  # per analyzed role and user per month (see README.md).
-  analyzer_type               = "ACCOUNT"
-  root_usage_alert_topic_name = "${local.name}-root-usage-alerts"
+  # Account external-access analyzer only; the org one lives in security.
+  # The unused-access analyzer bills per analyzed role and user per month,
+  # so it is opted out (the live plan proves the moved block plus the destroy).
+  analyzer_type                 = "ACCOUNT"
+  enable_unused_access_analyzer = false
+  root_usage_alert_topic_name   = "${local.name}-root-usage-alerts"
 }
 
 module "incident_notifications" {
-  source = "../../../modules/incident-notifications"
+  source                          = "../../../modules/incident-notifications"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 }
 
 # --- Container platform -------------------------------------------------------
 
 module "ecr_hardened" {
-  source          = "../../../modules/ecr-hardened"
-  repository_name = "${local.name}-ecr"
+  source                          = "../../../modules/ecr-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  repository_name                 = "${local.name}-ecr"
 }
 
 module "ecs_fargate_hardened" {
-  source             = "../../../modules/ecs-fargate-hardened"
-  cluster_name       = "${local.name}-cluster"
-  log_retention_days = 1 # shortest CloudWatch Logs accepts
+  source                          = "../../../modules/ecs-fargate-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  cluster_name                    = "${local.name}-cluster"
+  log_retention_days              = 1 # shortest CloudWatch Logs accepts
 }
 
 # --- Edge and patching --------------------------------------------------------
@@ -82,22 +87,25 @@ module "ecs_fargate_hardened" {
 # REGIONAL only in GovCloud. Not attached to anything: the org's cost guard
 # denies load balancers, so probe.py reads the configuration back.
 module "waf_hardened" {
-  source             = "../../../modules/waf-hardened"
-  environment        = local.name
-  scope              = "REGIONAL"
-  log_retention_days = 1
+  source                          = "../../../modules/waf-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  environment                     = local.name
+  scope                           = "REGIONAL"
+  log_retention_days              = 1
 }
 
 # No instances: probe.py reads the baseline, patch group and window back.
 module "ssm_patching_hardened" {
-  source      = "../../../modules/ssm-patching-hardened"
-  environment = local.name
+  source                          = "../../../modules/ssm-patching-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  environment                     = local.name
 }
 
 # --- Config -------------------------------------------------------------------
 
 module "config_conformance_pack" {
-  source = "../../../modules/config-conformance-pack"
+  source                          = "../../../modules/config-conformance-pack"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
   conformance_pack_name = "${local.name}-baseline-pack"
   retention_days        = 91 # the module's minimum; the buckets are emptied at teardown

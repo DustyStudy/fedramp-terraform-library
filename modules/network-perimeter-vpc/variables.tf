@@ -75,7 +75,7 @@ variable "enable_dns_firewall" {
 }
 
 variable "dns_firewall_blocked_domains" {
-  description = "Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io)."
+  description = "Domains the DNS Firewall answers with NXDOMAIN. A leading *. matches subdomains only, so list the apex too. A trailing dot is optional; the module adds one, as AWS stores it. The default is GSocket's relay network ([a-z].gs.thc.org) and its download hosts (gsocket.io)."
   type        = list(string)
   default     = ["gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io"]
 

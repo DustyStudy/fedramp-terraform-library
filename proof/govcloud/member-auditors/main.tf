@@ -55,24 +55,27 @@ locals {
 # --- Modules under test -------------------------------------------------------
 
 module "rds_access_auditor" {
-  source      = "../../../modules/rds-access-auditor"
-  name_prefix = "${local.name}-rds-auditor"
-  regions     = [local.region]
+  source                          = "../../../modules/rds-access-auditor"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-rds-auditor"
+  regions                         = [local.region]
   # New accounts sit at the 10-execution quota floor and reject any reservation.
   reserved_concurrent_executions = -1
 }
 
 module "trust_policy_auditor" {
-  source                         = "../../../modules/trust-policy-auditor"
-  name_prefix                    = "${local.name}-tpa"
-  regions                        = [local.region]
-  reserved_concurrent_executions = -1
+  source                          = "../../../modules/trust-policy-auditor"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-tpa"
+  regions                         = [local.region]
+  reserved_concurrent_executions  = -1
 }
 
 module "burst_detector" {
-  source                    = "../../../modules/secret-access-burst-detector"
-  name_prefix               = "${local.name}-burst"
-  cloudtrail_log_group_name = aws_cloudwatch_log_group.trail.name
+  source                          = "../../../modules/secret-access-burst-detector"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-burst"
+  cloudtrail_log_group_name       = aws_cloudwatch_log_group.trail.name
   # Rule left DISABLED: probe.py invokes the Lambda by hand.
   enabled                        = false
   denied_call_threshold          = 5

@@ -93,9 +93,10 @@ locals {
 # --- Second organization trail and the modules that read its log group ------
 
 module "org_cloudtrail" {
-  source          = "../../../modules/org-cloudtrail"
-  organization_id = var.organization_id
-  trail_name      = "${local.name}-org-trail"
+  source                          = "../../../modules/org-cloudtrail"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  organization_id                 = var.organization_id
+  trail_name                      = "${local.name}-org-trail"
 
   enable_cloudwatch_logs   = true
   enable_sns_notifications = true
@@ -105,14 +106,16 @@ module "org_cloudtrail" {
 }
 
 module "logging_monitoring" {
-  source                    = "../../../modules/logging-monitoring"
-  cloudtrail_log_group_name = module.org_cloudtrail.log_group_name
+  source                          = "../../../modules/logging-monitoring"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  cloudtrail_log_group_name       = module.org_cloudtrail.log_group_name
 }
 
 module "weak_tls_traffic_detector" {
-  source                    = "../../../modules/weak-tls-traffic-detector"
-  name_prefix               = "${local.name}-weak-tls"
-  cloudtrail_log_group_name = module.org_cloudtrail.log_group_name
+  source                          = "../../../modules/weak-tls-traffic-detector"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-weak-tls"
+  cloudtrail_log_group_name       = module.org_cloudtrail.log_group_name
 
   # Left off (rule DISABLED): probe.py invokes it once by hand.
   enabled = false
@@ -127,13 +130,15 @@ resource "aws_securityhub_account" "management" {
 # --- Identity Center and account-activity auditors --------------------------
 
 module "identity_center_access_auditor" {
-  source      = "../../../modules/identity-center-access-auditor"
-  name_prefix = "${local.name}-idc-auditor"
+  source                          = "../../../modules/identity-center-access-auditor"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-idc-auditor"
 }
 
 module "stale_account_detector" {
-  source      = "../../../modules/stale-account-detector"
-  name_prefix = "${local.name}-stale-accounts"
+  source                          = "../../../modules/stale-account-detector"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-stale-accounts"
 
   # One day, so the org's real identities produce findings now.
   inactivity_days  = 1

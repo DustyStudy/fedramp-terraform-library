@@ -48,7 +48,8 @@ provider "aws" {
 # --- Network perimeter --------------------------------------------------------
 
 module "vpc" {
-  source = "../../../modules/network-perimeter-vpc"
+  source                          = "../../../modules/network-perimeter-vpc"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
   environment             = local.name
   vpc_cidr                = local.vpc_cidr
@@ -82,7 +83,8 @@ module "endpoints" {
 # --- EKS control plane --------------------------------------------------------
 
 module "eks" {
-  source = "../../../modules/eks-hardened"
+  source                          = "../../../modules/eks-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
   cluster_name       = "${local.name}-eks"
   private_subnet_ids = module.vpc.application_subnet_ids # EKS needs 2 AZs
@@ -92,7 +94,8 @@ module "eks" {
 # --- RDS PostgreSQL -----------------------------------------------------------
 
 module "rds" {
-  source = "../../../modules/rds-postgres-hardened"
+  source                          = "../../../modules/rds-postgres-hardened"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
   db_name            = "${local.name}-postgres"
   instance_class     = var.rds_instance_class

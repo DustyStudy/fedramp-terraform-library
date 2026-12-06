@@ -200,6 +200,17 @@ def analyzer(arn, want_type):
     return fn
 
 
+def unused_analyzer_absent(name):
+    # enable_unused_access_analyzer = false: the output is null and no
+    # ACCOUNT_UNUSED_ACCESS analyzer with the module's name exists.
+    def fn():
+        names = [a["name"] for a in client("accessanalyzer").get_paginator("list_analyzers")
+                 .paginate(type="ACCOUNT_UNUSED_ACCESS").build_full_result()["analyzers"]]
+        output = cfg["unused_access_analyzer"]
+        return output is None and name not in names, {"output": output, "unused_access_analyzers": names}
+    return fn
+
+
 def simulate(doc, action, resource, mfa=None):
     # Read-only IAM policy simulation of a policy document.
     kw = {}
@@ -250,7 +261,7 @@ def root_rule_matches():
 
 root_topic = cfg["topics"]["root_usage"]
 check("iam-access-control", "External-access analyzer is ACTIVE (ACCOUNT)", analyzer(cfg["external_access_analyzer"], "ACCOUNT"))
-check("iam-access-control", "Unused-access analyzer is ACTIVE (ACCOUNT_UNUSED_ACCESS)", analyzer(cfg["unused_access_analyzer"], "ACCOUNT_UNUSED_ACCESS"))
+check("iam-access-control", "Unused-access analyzer opted out: output null, none named by the module", unused_analyzer_absent(cfg["unused_analyzer_name"]))
 check("iam-access-control", "require-mfa group: simulated s3 call is explicitDeny without MFA, not denied with MFA; MFA enrollment exempt", mfa_group)
 check("iam-access-control", "Developer boundary: simulated s3:PutBucketPolicy explicitDeny, own-account sqs allowed, partition-correct ARNs", boundary)
 check("iam-access-control", "Root-usage rule is ENABLED and targets the alert topic", lambda: rule_targets_topic("root-account-usage", root_topic))

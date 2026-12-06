@@ -349,9 +349,10 @@ resource "aws_network_acl" "database" {
 # The default list is GSocket's relay network and download hosts; attackers have
 # used GSocket to keep access to Linux web servers after the entry flaw was patched.
 resource "aws_route53_resolver_firewall_domain_list" "blocked" {
-  count   = var.enable_dns_firewall ? 1 : 0
-  name    = "${var.environment}-blocked-c2-domains"
-  domains = var.dns_firewall_blocked_domains
+  count = var.enable_dns_firewall ? 1 : 0
+  name  = "${var.environment}-blocked-c2-domains"
+  # AWS stores each domain fully qualified; adding the dot here stops a perpetual diff.
+  domains = [for d in var.dns_firewall_blocked_domains : endswith(d, ".") ? d : "${d}."]
 }
 
 resource "aws_route53_resolver_firewall_rule_group" "this" {

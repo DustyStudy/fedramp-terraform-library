@@ -5,9 +5,10 @@
 
 # Designating an account can turn GuardDuty on in it, and the module's
 # detector would then fail as already existing. So the detector comes
-# first: the designation waits for it, and README.md applies the
-# designation with -target before the rest, because the module's
-# organization configuration needs the designation to exist.
+# first, the designation waits for it, and the module's organization
+# configuration waits for the designation through delegated_admin_account_id.
+# One plain apply orders all three (the first live apply, before that input
+# existed, needed a targeted step; see README.md).
 resource "aws_guardduty_organization_admin_account" "security" {
   admin_account_id = var.security_account_id
 
@@ -15,8 +16,9 @@ resource "aws_guardduty_organization_admin_account" "security" {
 }
 
 module "guardduty_org" {
-  source    = "../../../modules/guardduty-org"
-  providers = { aws = aws.security }
+  source                          = "../../../modules/guardduty-org"
+  providers                       = { aws = aws.security }
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
 
   # Foundational detection only (30-day trial). Every paid protection is
   # listed as disabled, because GuardDuty turns some on by itself.
@@ -36,6 +38,7 @@ module "guardduty_org" {
   auto_enable_organization_members = "NONE"
 
   enable_findings_notifications = true
+  delegated_admin_account_id    = aws_guardduty_organization_admin_account.security.id
 }
 
 # --- Security Hub -------------------------------------------------------------

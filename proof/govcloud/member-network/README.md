@@ -52,8 +52,8 @@ python probe.py probe-inputs.json --dev-profile govcloud-dev-admin > govcloud-me
      --region us-gov-west-1 --profile govcloud-dev-admin
    ```
 4. Reattach `cost_guard` to the dev OU.
-5. Left behind on purpose: three CMKs pending deletion for 30 days (the
-   modules fix the window at 30; no charge while pending), the
+5. Left behind on purpose: three CMKs pending deletion for 7 days
+   (`kms_key_deletion_window_in_days = 7`; no charge while pending), the
    `AWSServiceRoleForAmazonEKS` and RDS service-linked roles (free), and the
    account-wide `RDSOSMetrics` log group that RDS Enhanced Monitoring
    creates (no CMK, not managed by Terraform; delete it if nothing else in

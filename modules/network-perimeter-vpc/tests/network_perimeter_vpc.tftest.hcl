@@ -199,7 +199,7 @@ run "dns_firewall_blocks_gsocket_relays" {
   }
 
   assert {
-    condition     = alltrue([for d in ["gs.thc.org", "*.gs.thc.org", "gsocket.io", "*.gsocket.io"] : contains(aws_route53_resolver_firewall_domain_list.blocked[0].domains, d)])
+    condition     = alltrue([for d in ["gs.thc.org.", "*.gs.thc.org.", "gsocket.io.", "*.gsocket.io."] : contains(aws_route53_resolver_firewall_domain_list.blocked[0].domains, d)])
     error_message = "The default list must block GSocket's relay apex and subdomains and its download hosts."
   }
 
@@ -211,6 +211,20 @@ run "dns_firewall_blocks_gsocket_relays" {
   assert {
     condition     = aws_route53_resolver_firewall_rule_group_association.this[0].vpc_id == "vpc-0aaaaaaaaaaaaaaa1" && aws_route53_resolver_firewall_rule_group_association.this[0].firewall_rule_group_id == "rslvr-frg-0aaaaaaaaaaaaaaa1" && aws_route53_resolver_firewall_rule_group_association.this[0].mutation_protection == "ENABLED"
     error_message = "The rule group must be attached to the module's VPC with mutation protection on."
+  }
+}
+
+run "dns_firewall_domains_get_one_trailing_dot" {
+  command = plan
+
+  variables {
+    enable_dns_firewall          = true
+    dns_firewall_blocked_domains = ["evil.example", "already.example."]
+  }
+
+  assert {
+    condition     = aws_route53_resolver_firewall_domain_list.blocked[0].domains == toset(["evil.example.", "already.example."])
+    error_message = "Domains must render with exactly one trailing dot, as AWS stores them, or every plan shows a diff."
   }
 }
 

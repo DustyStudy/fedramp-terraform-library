@@ -47,7 +47,8 @@ output "probe" {
     ebs_kms_key_arn          = module.account_baseline.ebs_kms_key_arn
     backup_vault_arn         = module.account_baseline.backup_vault_arn
     external_access_analyzer = module.iam_access_control.external_access_analyzer_arn
-    unused_access_analyzer   = module.iam_access_control.unused_access_analyzer_arn
+    unused_access_analyzer   = module.iam_access_control.unused_access_analyzer_arn # null: opted out
+    unused_analyzer_name     = "fedramp-moderate-unused-analyzer"                   # the module's fixed name
     permission_boundary_arn  = module.iam_access_control.permission_boundary_arn
     require_mfa_group        = module.iam_access_control.require_mfa_group_name
     ecr_repository_arn       = module.ecr_hardened.repository_arn
