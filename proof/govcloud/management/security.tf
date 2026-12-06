@@ -16,6 +16,7 @@ resource "aws_guardduty_organization_admin_account" "security" {
 }
 
 module "guardduty_org" {
+  #checkov:skip=CKV2_AWS_3: Fixture. Member auto-enable is off on purpose in the test organization.
   source                          = "../../../modules/guardduty-org"
   providers                       = { aws = aws.security }
   kms_key_deletion_window_in_days = 7 # proof: shortest window

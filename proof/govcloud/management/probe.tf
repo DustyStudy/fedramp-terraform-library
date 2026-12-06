@@ -104,6 +104,8 @@ resource "aws_iam_role" "scp_probe" {
 }
 
 resource "aws_iam_role_policy" "scp_probe" {
+  #checkov:skip=CKV_AWS_290: Fixture. The role exists only to show that the SCPs deny these two calls; no Config rule exists.
+  #checkov:skip=CKV_AWS_355: Fixture. Config rule ARNs use the rule ID, which is unknown before the call.
   provider = aws.dev
   name     = "scp-probe"
   role     = aws_iam_role.scp_probe.id

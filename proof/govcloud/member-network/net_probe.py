@@ -39,6 +39,7 @@ def tls():
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE  # protocol check only; no credentials are sent
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         with ctx.wrap_socket(s) as t:
             return {"ssl_reply": "S", "version": t.version(), "cipher": t.cipher()[0]}
 

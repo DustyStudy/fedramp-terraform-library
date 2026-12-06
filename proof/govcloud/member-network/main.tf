@@ -54,6 +54,7 @@ provider "aws" {
 # --- Network perimeter --------------------------------------------------------
 
 module "vpc" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/network-perimeter-vpc"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
 
@@ -89,6 +90,7 @@ module "endpoints" {
 # --- EKS control plane --------------------------------------------------------
 
 module "eks" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/eks-hardened"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
 
@@ -100,6 +102,7 @@ module "eks" {
 # --- RDS PostgreSQL -----------------------------------------------------------
 
 module "rds" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/rds-postgres-hardened"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
 
@@ -117,8 +120,6 @@ module "rds" {
 # TLS on 5432, a refused plain startup, TCP 22 blocked. No password is sent.
 # The RDS module's SG already allows 5432 from the VPC CIDR and the database
 # NACL allows 5432 from the app CIDRs, so no module input changes.
-
-data "aws_partition" "current" {}
 
 locals {
   probe_name = "${local.name}-net-probe"
@@ -154,6 +155,8 @@ resource "aws_security_group" "net_probe" {
 }
 
 resource "aws_cloudwatch_log_group" "net_probe" {
+  #checkov:skip=CKV_AWS_158: Fixture. Holds a few probe-Lambda log lines for one proof run.
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   name              = "/aws/lambda/${local.probe_name}"
   retention_in_days = 1
 }
@@ -175,6 +178,8 @@ resource "aws_iam_role" "net_probe" {
 
 # AWSLambdaVPCAccessExecutionRole equivalent; logs scoped to the probe's own log group.
 data "aws_iam_policy_document" "net_probe" {
+  #checkov:skip=CKV_AWS_111: Fixture. ENI actions on * as in AWSLambdaVPCAccessExecutionRole; Lambda's create-time check rejects scoped ENI resources.
+  #checkov:skip=CKV_AWS_356: Fixture. Same reason; the Describe calls cannot be scoped.
   statement {
     sid       = "Logs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -202,6 +207,11 @@ resource "aws_iam_role_policy" "net_probe" {
 }
 
 resource "aws_lambda_function" "net_probe" {
+  #checkov:skip=CKV_AWS_50: Fixture. Invoked once per proof run; no tracing needed.
+  #checkov:skip=CKV_AWS_115: Fixture. Invoked once per proof run.
+  #checkov:skip=CKV_AWS_116: Fixture. Invoked synchronously by the probe, which reads the result.
+  #checkov:skip=CKV_AWS_173: Fixture. The only variables are the database host and port.
+  #checkov:skip=CKV_AWS_272: Fixture. Code is built from this repository at plan time.
   function_name    = local.probe_name
   role             = aws_iam_role.net_probe.arn
   runtime          = "python3.12"

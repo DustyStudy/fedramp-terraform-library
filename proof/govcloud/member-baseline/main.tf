@@ -76,6 +76,7 @@ module "ecr_hardened" {
 }
 
 module "ecs_fargate_hardened" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/ecs-fargate-hardened"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
   cluster_name                    = "${local.name}-cluster"
@@ -87,6 +88,7 @@ module "ecs_fargate_hardened" {
 # REGIONAL only in GovCloud. Not attached to anything: the org's cost guard
 # denies load balancers, so probe.py reads the configuration back.
 module "waf_hardened" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/waf-hardened"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
   environment                     = local.name

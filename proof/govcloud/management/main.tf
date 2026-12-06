@@ -93,6 +93,7 @@ locals {
 # --- Second organization trail and the modules that read its log group ------
 
 module "org_cloudtrail" {
+  #checkov:skip=CKV_AWS_338: Fixture. One-day retention for a stack that lives a few hours.
   source                          = "../../../modules/org-cloudtrail"
   kms_key_deletion_window_in_days = 7 # proof: shortest window
   organization_id                 = var.organization_id
