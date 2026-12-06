@@ -1,0 +1,3 @@
+# False positive: generic-api-key matches the Terraform reference s3_key_prefix = var.s3_key_prefix (a variable, not a secret).
+# The scan covers full history, so the commit that added the line needs this entry; later edits to it carry an inline gitleaks:allow.
+1942f24febbe8d3db40167d93394dd4ba59b0768:modules/config-conformance-pack/main.tf:generic-api-key:439
