@@ -68,6 +68,13 @@ resource "aws_vpc_endpoint" "fips_services" {
   tags = {
     Name = "${var.environment}-${each.value}-fips-vpce"
   }
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_vpc_endpoint_service.interface[each.value].service_name != ""
+      error_message = "The endpoint service lookup must succeed before the endpoint is created."
+    }
+  }
 }
 
 # Interface Endpoints for services without a distinct FIPS-suffixed
@@ -85,6 +92,13 @@ resource "aws_vpc_endpoint" "standard_services" {
 
   tags = {
     Name = "${var.environment}-${each.value}-vpce"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_vpc_endpoint_service.interface[each.value].service_name != ""
+      error_message = "The endpoint service lookup must succeed before the endpoint is created."
+    }
   }
 }
 

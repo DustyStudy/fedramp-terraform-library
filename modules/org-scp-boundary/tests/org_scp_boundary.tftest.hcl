@@ -17,7 +17,9 @@ variables {
   target_ou_or_account_ids = ["ou-abcd-11111111", "123456789012"]
   # Attaching with no exemptions fails the module's check block, which
   # terraform test treats as a run failure.
-  exempt_principal_arns = ["arn:${var.partition}:iam::*:role/terraform-deployer"]
+  # Literal: Terraform 1.12 (the CI floor) cannot reference var.partition in
+  # this file-level block. Commercial fixture, like the provider above.
+  exempt_principal_arns = ["arn:aws:iam::*:role/terraform-deployer"]
 }
 
 run "denies_disabling_security_services" {
