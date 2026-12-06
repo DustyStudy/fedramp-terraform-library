@@ -7,7 +7,7 @@ fixtures they should report:
 | Module | What the probe shows |
 |---|---|
 | `rds-access-auditor` | The Lambda audits RDS and IAM in dev with no errors. This stack has no DB: findings depend on the member-network stack's DB being up. With no findings the Lambda sends nothing, and the probe records that. |
-| `trust-policy-auditor` | The Lambda flags `ftlgov-tpa-oidc-no-conditions`, a role trusting a fake OIDC issuer (`https://token.ftlgov-proof.invalid`) with no `aud` or `sub` condition, and its report reaches the capture queue. `ftlgov-tpa-cross-account` trusts log_archive with no ExternalId; it is **expected not to be flagged** (see Known gaps). |
+| `trust-policy-auditor` | The Lambda flags `ftlgov-tpa-oidc-no-conditions`, a role trusting the proof EKS cluster's OIDC issuer with no `aud` or `sub` condition, and its report reaches the capture queue. `ftlgov-tpa-cross-account` trusts log_archive with no ExternalId; it is **expected not to be flagged** (see Known gaps). |
 | `secret-access-burst-detector` | An actor role makes 10 denied calls and reads `ftlgov-burst-probe` 3 times. Within about 25 minutes the Lambda, querying a single-region trail's log group, reports the actor, and the finding reaches the capture queue. |
 | `stale-account-detector` (member role only) | `ftlproof-stale-read` exists, trusts only the management detector role (`ftlproof-stale-accounts-detector-role`), and can only read IAM. The management stack's probe exercises it. |
 
@@ -68,6 +68,7 @@ NAT, LB, VPC endpoints or DB.
   records the check, as a failure. To prove it, run the module in the
   management account (or a delegated admin) and trust an account outside the
   organization.
-- The fake OIDC provider is created with a thumbprint so IAM does not try to
-  reach the `.invalid` issuer. That IAM accepts it in GovCloud was not
-  checked before the first apply.
+- GovCloud IAM rejected a made-up OIDC issuer (`.invalid`) with
+  `InvalidInput`, so the fixture uses the issuer of the member-network
+  stack's EKS cluster (apply that stack first). Only the account admin can
+  mint tokens from that cluster.

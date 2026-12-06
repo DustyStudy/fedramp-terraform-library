@@ -62,9 +62,6 @@ resource "aws_iam_role" "tpa_cross_account" {
   })
 }
 
-# An OIDC provider for an issuer that cannot resolve (.invalid, RFC 2606).
-# With a thumbprint given, IAM stores the provider without contacting the
-# issuer, so nobody can ever get a token from it.
 # GovCloud IAM rejected a made-up issuer (.invalid) with InvalidInput on
 # 2026-12-06, so the fixture uses the issuer of the member-network stack's
 # proof EKS cluster: only the owner's AccountAdmin role can mint its tokens.

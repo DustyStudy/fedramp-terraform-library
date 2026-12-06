@@ -6,7 +6,9 @@ Organization and checked with real API calls: thirteen on 2026-10-04 and
 [2026-10-10](#later-run-patching-flow-logs-and-access-control), and
 `eks-hardened` on [2026-11-10](#later-run-eks-and-config). A
 [later run](#later-run-data-plane) used four of them: it pushed an image,
-sent requests through the web ACL and connected to the database. This page records the
+sent requests through the web ACL and connected to the database. On
+[2026-12-06](#later-run-aws-govcloud) all 25 modules were deployed to a
+test AWS GovCloud (US) organization. This page records the
 setup, the results, what the run changed in the library, and what it did
 not cover. Account IDs are replaced with `111122223333`.
 
@@ -316,6 +318,103 @@ Things the run showed about deploying, not about the modules:
   request to `portal.sso-fips.<region>`, which does not exist, so these two
   stacks set it to `false`. The modules' own Lambdas still default to FIPS.
 
+## Later run: AWS GovCloud
+
+On 2026-12-06 all 25 modules were deployed to a test AWS GovCloud (US)
+organization in `us-gov-west-1` (partition `aws-us-gov`): a management
+account, a security account (the GuardDuty and Security Hub delegated
+administrator) and a dev member account. Terraform 1.16.6, AWS provider
+6.75.0, `use_fips_endpoint = true` on every provider. The stacks are in
+[`proof/govcloud/`](../proof/govcloud/), one folder each with its own
+probe and README.
+
+Before the deploy, a `terraform plan` of every module and both `examples/`
+roots in that organization found the GovCloud breakages listed under
+"Fixed" in the [changelog](../CHANGELOG.md). The live run found three more,
+each a change shown on every plan or an apply that failed:
+
+- `org-cloudtrail` passed the SNS topic ARN in `sns_topic_name`; AWS
+  stores the name, so every plan showed a change.
+- `network-perimeter-vpc` DNS Firewall domains had no trailing dot; AWS
+  adds one, so every plan showed a change.
+- `guardduty-org`: designating the delegated administrator turns GuardDuty
+  on in that account, so the module's own detector then failed to create.
+  The new `delegated_admin_account_id` input orders it detector,
+  designation, organization configuration. Codex found this in review; the
+  run confirmed it by destroying GuardDuty and recreating it in one apply.
+
+The run had two rounds. Round 1 applied the fixed modules. Round 2
+applied the final branch over round 1's state, as an upgrade would: the
+new KMS deletion-window input, the opt-out of the unused-access analyzer
+(its `moved` block moved the analyzer, then removed it) and the two plan
+fixes above. After round 2 a plan of every stack with
+`-detailed-exitcode` returned 0 (no changes).
+
+| Stack | Account | Modules | Round 2 result |
+|---|---|---|---|
+| [`member-baseline`](../proof/govcloud/member-baseline/README.md) | dev | `account-baseline`, `iam-access-control`, `incident-notifications`, `ecr-hardened`, `ecs-fargate-hardened`, `waf-hardened`, `ssm-patching-hardened`, `config-conformance-pack` | 40/40 |
+| [`member-network`](../proof/govcloud/member-network/README.md) | dev | `network-perimeter-vpc`, `fips-vpc-endpoints`, `eks-hardened`, `rds-postgres-hardened` | 27/27 |
+| [`member-auditors`](../proof/govcloud/member-auditors/README.md) | dev | `rds-access-auditor`, `trust-policy-auditor`, `secret-access-burst-detector` | 15/17 |
+| [`management`](../proof/govcloud/management/README.md) | management, security, dev | `org-cloudtrail`, `logging-monitoring`, `org-governance`, `org-scp-boundary`, `guardduty-org`, `security-hub-org`, `iam-password-policy`, `identity-center-access-auditor`, `stale-account-detector`, `weak-tls-traffic-detector` | 30/32 |
+
+What the probes showed, in GovCloud:
+
+- **Encryption.** Every key the modules create is customer managed with
+  rotation on, and each log group, topic, bucket, repository, cluster
+  secret and database uses its module's key.
+- **Network.** The VPC has no internet gateway, NAT or default route. From
+  an application subnet a test Lambda reached the database on 5432 and
+  negotiated TLS 1.3 (`TLS_AES_256_GCM_SHA384`); a plain startup was
+  refused by the server ("no encryption", `rds.force_ssl`); port 22 to the
+  database timed out. The flow log recorded the ACCEPT on 5432 and the
+  REJECT on 22. The `-fips` interface endpoints resolve privately, and the
+  EKS API hostname resolves only to private addresses.
+- **Guardrails.** In the dev account a non-exempt role was denied
+  `ec2:CreateInternetGateway` by `org-governance` and
+  `config:DeleteConfigRule` by `org-scp-boundary`; the exempt admin role
+  was not. No AI opt-out or Backup policy was created; GovCloud
+  organizations have neither.
+- **Alerts and findings.** A root API call raised the CIS root-usage alarm
+  and its KMS-encrypted topic delivered it. A GuardDuty sample finding, a
+  CloudTrail log-file notification, the incident and root-usage topics,
+  and reports from `identity-center-access-auditor`,
+  `trust-policy-auditor` and `secret-access-burst-detector` all reached a
+  subscriber. The burst detector named the actor and the secret after 10
+  denied calls and 3 secret reads.
+- **Config.** The recorder ran in DAILY mode and the conformance pack's
+  three rules were COMPLIANT against `account-baseline`'s settings.
+- **Weak TLS.** `weak-tls-traffic-detector` graded real GovCloud CloudTrail
+  traffic (round 1: 5 FAIL and 6 WARN) and imported them into Security Hub.
+
+The four misses, none a module defect:
+
+- **Security Hub NIST SP 800-53 standard `INCOMPLETE`.** The reason given
+  is `NO_AVAILABLE_CONFIGURATION_RECORDER`: AWS Config is off in the
+  security account. The hub, the delegated administrator and the LOCAL
+  configuration are right.
+- **Stale-account report not published.** There were no stale identities,
+  so the detector had nothing to send. Its Lambda read IAM in both
+  accounts, through the member role in dev.
+- **Cross-account trust not reported** by `trust-policy-auditor` in the dev
+  account. As in the commercial run, a member account cannot list the
+  organization's accounts. The OIDC fixture was reported.
+- **No RDS auditor report.** The hardened database gave it nothing to
+  report, so it sent nothing; the Lambda ran without errors.
+
+Things the run showed about deploying in GovCloud:
+
+- GuardDuty's foundational sources (CloudTrail, DNS logs, flow logs) can't
+  be turned off; `protection_features` only picks the paid protections.
+- The Security Hub NIST standard needs an AWS Config recorder in the
+  same account.
+- IAM rejects an OIDC provider whose issuer does not resolve, so the
+  trust-policy fixture uses the proof EKS cluster's issuer.
+- With SSO and FIPS, the provider looks for a `portal.sso-fips` endpoint;
+  the run used a `credential_process` profile that exports the credentials.
+- The organization's `cost_guard` SCP denied resources the run needed. With
+  the owner's approval it was detached from the Workloads OU at
+  2026-12-06 20:33:53 UTC and reattached by the teardown script.
+
 ## What the run could not do
 
 - **S3 account-level public access block.** The organization's own SCP
@@ -345,6 +444,10 @@ Things the run showed about deploying, not about the modules:
 
 ## Not covered
 
+Except where noted, this section is about the commercial runs; the
+[GovCloud run](#later-run-aws-govcloud) deployed all 25 modules and lists
+its own misses.
+
 - **Seven modules were not deployed:** `config-conformance-pack` (AWS
   Config is off in this organization by choice, and the
   [2026-11-10 attempt](#later-run-eks-and-config) was denied by its SCP),
@@ -356,7 +459,6 @@ Things the run showed about deploying, not about the modules:
 - **The stale-account detector's window.** It ran with one day of
   inactivity, so its findings show that the checks work, not which access
   is really unused. The member role existed in one account only.
-- **GovCloud.** The run was in the commercial partition.
 - **The rest of the data plane.** No ECS task was run, the web ACL's rate
   limit and IP reputation rules were not triggered, and no image with an
   operating system was scanned. The database, the repository and the two
