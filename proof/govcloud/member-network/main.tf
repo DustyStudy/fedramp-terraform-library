@@ -9,6 +9,8 @@
 #   eks-hardened: control plane only, private endpoint, no node groups.
 #   rds-postgres-hardened: smallest orderable class, Multi-AZ (fixed in the
 #     module), in the database subnets.
+#   ftlgov-net-probe: a stdlib Lambda in one app subnet that probe.py invokes
+#     to test the database path from inside the VPC (and make flow records).
 #
 # The cost_guard SCP (denies VPC endpoints, NAT, load balancers) must be
 # detached from the dev OU before apply and reattached after destroy. See
@@ -21,6 +23,10 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = ">= 6.0, < 7.0"
+    }
+    archive = {
+      source  = "hashicorp/archive"
+      version = ">= 2.4, < 3.0"
     }
   }
 }
@@ -104,4 +110,116 @@ module "rds" {
   vpc_cidr           = local.vpc_cidr
   private_subnet_ids = module.vpc.database_subnet_ids
   log_retention_days = 1
+}
+
+# --- Network probe Lambda -----------------------------------------------------
+# Talks to the database at the wire-protocol level from an app subnet: TCP and
+# TLS on 5432, a refused plain startup, TCP 22 blocked. No password is sent.
+# The RDS module's SG already allows 5432 from the VPC CIDR and the database
+# NACL allows 5432 from the app CIDRs, so no module input changes.
+
+data "aws_partition" "current" {}
+
+locals {
+  probe_name = "${local.name}-net-probe"
+  db_host    = split(":", module.rds.db_instance_endpoint)[0]
+}
+
+data "archive_file" "net_probe" {
+  type        = "zip"
+  source_file = "${path.module}/net_probe.py"
+  output_path = "${path.module}/.net_probe.zip"
+}
+
+resource "aws_security_group" "net_probe" {
+  name        = local.probe_name
+  description = "Network probe Lambda: egress to the VPC on 5432 and 22 only, no ingress"
+  vpc_id      = module.vpc.vpc_id
+
+  egress {
+    description = "PostgreSQL to the database"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [local.vpc_cidr]
+  }
+
+  egress {
+    description = "SSH attempt the database NACL must reject"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [local.vpc_cidr]
+  }
+}
+
+resource "aws_cloudwatch_log_group" "net_probe" {
+  name              = "/aws/lambda/${local.probe_name}"
+  retention_in_days = 1
+}
+
+data "aws_iam_policy_document" "net_probe_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "net_probe" {
+  name               = local.probe_name
+  assume_role_policy = data.aws_iam_policy_document.net_probe_assume.json
+}
+
+# AWSLambdaVPCAccessExecutionRole equivalent; logs scoped to the probe's own log group.
+data "aws_iam_policy_document" "net_probe" {
+  statement {
+    sid       = "Logs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.net_probe.arn}:*"]
+  }
+
+  statement {
+    sid       = "DescribeEni"
+    actions   = ["ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets"]
+    resources = ["*"] # Describe calls do not support resource scoping
+  }
+
+  statement {
+    sid     = "ManageEni"
+    actions = ["ec2:CreateNetworkInterface", "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses"]
+    # Same as AWSLambdaVPCAccessExecutionRole: Lambda's create-time check fails on scoped ENI resources.
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "net_probe" {
+  name   = local.probe_name
+  role   = aws_iam_role.net_probe.id
+  policy = data.aws_iam_policy_document.net_probe.json
+}
+
+resource "aws_lambda_function" "net_probe" {
+  function_name    = local.probe_name
+  role             = aws_iam_role.net_probe.arn
+  runtime          = "python3.12"
+  handler          = "net_probe.handler"
+  filename         = data.archive_file.net_probe.output_path
+  source_code_hash = data.archive_file.net_probe.output_base64sha256
+  timeout          = 30
+  memory_size      = 128
+
+  vpc_config {
+    subnet_ids         = [module.vpc.application_subnet_ids[0]]
+    security_group_ids = [aws_security_group.net_probe.id]
+  }
+
+  environment {
+    variables = { DB_HOST = local.db_host, DB_PORT = "5432" }
+  }
+
+  # Lambda checks the ENI permissions at create time; the log group must exist first.
+  depends_on = [aws_iam_role_policy.net_probe, aws_cloudwatch_log_group.net_probe]
 }

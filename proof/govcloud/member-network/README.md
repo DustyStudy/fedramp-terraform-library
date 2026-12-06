@@ -13,6 +13,16 @@ Deploys four modules into the dev account of the TEST GovCloud org
 
 These modules own no SNS topics, so there is no capture queue.
 
+The stack also deploys `ftlgov-net-probe`, a stdlib Python 3.12 Lambda in
+the first app subnet with its own security group (egress tcp 5432 and 22 to
+the VPC CIDR only, no ingress), a role scoped to its ENIs and its own log
+group (`/aws/lambda/ftlgov-net-probe`, 1-day retention). `probe.py` invokes
+it to test the database path from inside the VPC: TCP 5432 connects and a
+PostgreSQL SSLRequest negotiates TLS 1.2+, a plain startup message is
+refused by the server (`rds.force_ssl`), and TCP 22 is blocked by the
+database NACL. It never sends a password. That traffic is also what gives
+the flow-log check ACCEPT and REJECT records in an otherwise idle VPC.
+
 ## Before apply
 
 1. Detach the `cost_guard` SCP from the dev OU (it denies VPC endpoints).
@@ -26,7 +36,7 @@ These modules own no SNS topics, so there is no capture queue.
 ```sh
 export TF_PLUGIN_CACHE_DIR=...   # optional
 terraform init
-terraform plan -out=proof.tfplan   # expect: Plan: 54 to add, 0 to change, 0 to destroy.
+terraform plan -out=proof.tfplan   # expect: Plan: 59 to add, 0 to change, 0 to destroy.
 terraform apply proof.tfplan       # about 25-35 min (EKS and Multi-AZ RDS)
 
 # Wait ~10 min after apply so flow-log records arrive.
@@ -61,7 +71,7 @@ python probe.py probe-inputs.json --dev-profile govcloud-dev-admin > govcloud-me
 
 Before a rerun, check nothing from the last run lingers: the log groups
 `/aws/vpc-flow-logs/ftlgov`, `/aws/eks/ftlgov-eks/cluster`,
-`/aws/rds/instance/ftlgov-postgres/*`, the IAM roles `ftlgov-*`, the
+`/aws/rds/instance/ftlgov-postgres/*`, `/aws/lambda/ftlgov-net-probe`, the IAM roles `ftlgov-*`, the
 snapshot above and the RDS parameter/subnet groups. EKS can recreate
 `/aws/eks/ftlgov-eks/cluster` (without a CMK) when it flushes buffered logs
 after Terraform deleted it; a few minutes after teardown, run
@@ -86,8 +96,10 @@ Destroy promptly: left up, this stack costs about $250/month.
 ## Probe checks
 
 - network-perimeter-vpc: no IGW/NAT/default route; flow log ACTIVE with
-  delivery SUCCESS for ALL traffic; flow log group on a rotating CMK; at
-  least one ACCEPT/REJECT flow record (not just NODATA); the database NACL
+  delivery SUCCESS for ALL traffic; flow log group on a rotating CMK; from
+  the probe Lambda, TCP 5432 + TLS 1.2+ to the database, a plain startup
+  refused, TCP 22 blocked; an ACCEPT record on 5432 and a REJECT record on
+  22 from the Lambda or DB ENIs (polled up to 12 min); the database NACL
   covers both database subnets and holds exactly the app-CIDR allow rules
   (DB port in, 1024-65535 out); DNS Firewall association COMPLETE with a
   BLOCK rule.
@@ -106,6 +118,6 @@ Destroy promptly: left up, this stack costs about $250/month.
   support.
 - rds-postgres-hardened: storage on a rotating CMK; Multi-AZ, not public,
   deletion protection, IAM auth, Performance Insights, log exports;
-  Performance Insights on the same CMK; `rds.force_ssl=1` and connection
-  logging in sync; managed master secret on the CMK; database subnets of
+  Performance Insights on the same CMK; effective `rds.force_ssl=1` (any
+  source; it is the PG16 default) and user-set connection logging, in sync; managed master secret on the CMK; database subnets of
   this VPC; both log groups on a rotating CMK.

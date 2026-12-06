@@ -10,9 +10,12 @@ client uses FIPS endpoints.
 Read-back checks ask AWS what was created: endpoint state, private DNS and
 DNS entries, flow-log delivery and log-group keys, the DNS Firewall
 association, the EKS endpoint and encryption config, and the RDS instance
-and parameter group. Two behavior checks: the private EKS API hostname must
-resolve only to private addresses from the public internet, and the flow
-log group must hold delivered records. These modules own no SNS topics, so
+and parameter group. Behavior checks: the private EKS API hostname must
+resolve only to private addresses from the public internet; the
+ftlgov-net-probe Lambda (in an app subnet) must reach the database on 5432
+with TLS 1.2+, be refused on a plain startup and be blocked on 22; and the
+flow log group must then hold ACCEPT and REJECT records for that traffic
+(polled for up to 12 minutes). These modules own no SNS topics, so
 there is no capture queue. One failed check never stops the others. The
 account ID in the output is replaced with a placeholder.
 """
@@ -104,10 +107,76 @@ def flow_logs_active():
     return ok, view
 
 
+def invoke_net_probe():
+    lam = client("lambda")
+    lam.get_waiter("function_active_v2").wait(FunctionName=cfg["net_probe_function"])
+    resp = lam.invoke(FunctionName=cfg["net_probe_function"])
+    body = json.loads(resp["Payload"].read())
+    if resp.get("FunctionError"):
+        raise RuntimeError(f"{resp['FunctionError']}: {body}")
+    return body
+
+
+probe_started_ms = int(time.time() * 1000)
+try:
+    net = invoke_net_probe()
+except Exception as exc:  # noqa: BLE001 - every check below reports it
+    net = {"invoke_error": f"{type(exc).__name__}: {exc}"}
+
+
+def net_step(name):
+    step = net.get(name)
+    if step is None:
+        raise RuntimeError(net.get("invoke_error", f"no {name} result"))
+    return step
+
+
+def net_tls():
+    tcp, tls = net_step("tcp_5432"), net_step("tls")
+    ok = tcp.get("connected") and tls.get("ssl_reply") == "S" and tls.get("version") in ("TLSv1.2", "TLSv1.3")
+    return ok, {"tcp_5432": tcp, "tls": tls}
+
+
+def net_plain_refused():
+    r = net_step("plain_startup")
+    text = (r.get("message") or "").lower()
+    return r.get("message_type") == "E" and any(w in text for w in ("encrypt", "ssl", "pg_hba")), r
+
+
+def net_ssh_blocked():
+    r = net_step("tcp_22")
+    return r.get("connected") is False, r
+
+
+def probe_enis():
+    lam = ec2.describe_network_interfaces(Filters=vpc_filter + [{"Name": "group-id", "Values": [cfg["net_probe_sg_id"]]}])["NetworkInterfaces"]
+    db_enis = ec2.describe_network_interfaces(Filters=vpc_filter + [{"Name": "description", "Values": ["RDSNetworkInterface"]}])["NetworkInterfaces"]
+    return {e["NetworkInterfaceId"] for e in lam + db_enis}
+
+
 def flow_records():
-    # Require a real traffic record (ACCEPT/REJECT), not just a stream or NODATA/SKIPDATA lines.
-    events = client("logs").filter_log_events(logGroupName=cfg["flow_log_group"], filterPattern="?ACCEPT ?REJECT", limit=5)["events"]
-    return bool(events), {"traffic_records": len(events), "sample": events[0]["message"][:200] if events else None}
+    # Wait for the probe Lambda's traffic: an ACCEPT on 5432 and a REJECT on 22, from its ENI or the DB ENIs.
+    enis = probe_enis()
+    logs = client("logs").get_paginator("filter_log_events")
+    start = probe_started_ms - 5 * 60 * 1000  # a record's timestamp is its aggregation window start
+    deadline = time.time() + 12 * 60
+    found = {}
+    while True:
+        for page in logs.paginate(logGroupName=cfg["flow_log_group"], filterPattern="?ACCEPT ?REJECT", startTime=start):
+            for e in page["events"]:
+                f = e["message"].split()
+                # Default format: version account eni src dst srcport dstport proto packets bytes start end action status
+                if len(f) < 14 or f[2] not in enis:
+                    continue
+                if f[12] == "ACCEPT" and "5432" in (f[5], f[6]):
+                    found.setdefault("ACCEPT", e["message"])
+                if f[12] == "REJECT" and f[6] == "22":
+                    found.setdefault("REJECT", e["message"])
+        if len(found) == 2 or time.time() > deadline:
+            break
+        time.sleep(30)
+    redact = {k: " ".join(v.split()[2:]) for k, v in found.items()}  # drop version and account
+    return len(found) == 2, {"enis": sorted(enis), "records": redact}
 
 
 def database_nacl():
@@ -140,6 +209,9 @@ def dns_firewall():
 check("network-perimeter-vpc", "no internet gateway, NAT or default route", no_internet_path)
 check("network-perimeter-vpc", "flow log ACTIVE, delivering ALL traffic to the module log group", flow_logs_active)
 check("network-perimeter-vpc", "flow log group encrypted with a rotating CMK", lambda: log_group_cmk(cfg["flow_log_group"]))
+check("network-perimeter-vpc", "From the app subnet, TCP 5432 reaches the database and TLS is negotiated", net_tls)
+check("network-perimeter-vpc", "A plain (non-TLS) startup is refused by the server (rds.force_ssl)", net_plain_refused)
+check("network-perimeter-vpc", "TCP 22 to the database is blocked", net_ssh_blocked)
 check("network-perimeter-vpc", "flow log ACCEPT/REJECT traffic records delivered", flow_records)
 check("network-perimeter-vpc", "database NACL allows only app CIDRs on the DB port plus return traffic", database_nacl)
 check("network-perimeter-vpc", "DNS Firewall rule group associated and blocking", dns_firewall)
@@ -303,11 +375,15 @@ def rds_pi_kms():
 def rds_params():
     want = {"rds.force_ssl": "1", "log_connections": "1", "log_disconnections": "1", "log_statement": "ddl"}
     got = {}
-    for page in rds.get_paginator("describe_db_parameters").paginate(DBParameterGroupName=cfg["rds_parameter_group"], Source="user"):
+    # Effective values from any Source: rds.force_ssl=1 is the PG16 default, so it shows as Source=system.
+    for page in rds.get_paginator("describe_db_parameters").paginate(DBParameterGroupName=cfg["rds_parameter_group"]):
         for p in page["Parameters"]:
-            got[p["ParameterName"]] = p.get("ParameterValue")
+            if p["ParameterName"] in want:
+                got[p["ParameterName"]] = {"value": p.get("ParameterValue"), "source": p.get("Source")}
     in_sync = [g["ParameterApplyStatus"] for g in db()["DBParameterGroups"] if g["DBParameterGroupName"] == cfg["rds_parameter_group"]]
-    return all(got.get(k) == v for k, v in want.items()) and in_sync == ["in-sync"], {"user_params": got, "apply_status": in_sync}
+    logging_user_set = all(got.get(k, {}).get("source") == "user" for k in want if k != "rds.force_ssl")
+    ok = all(got.get(k, {}).get("value") == v for k, v in want.items()) and logging_user_set and in_sync == ["in-sync"]
+    return ok, {"params": got, "apply_status": in_sync}
 
 
 def rds_secret():

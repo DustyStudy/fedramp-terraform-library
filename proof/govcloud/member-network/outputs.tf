@@ -26,5 +26,7 @@ output "probe" {
     rds_secret_arn          = module.rds.master_user_secret_arn
     rds_log_groups          = ["/aws/rds/instance/${local.name}-postgres/postgresql", "/aws/rds/instance/${local.name}-postgres/upgrade"]
     rds_final_snapshot      = "${local.name}-postgres-final-snapshot"
+    net_probe_function      = aws_lambda_function.net_probe.function_name
+    net_probe_sg_id         = aws_security_group.net_probe.id
   }
 }
