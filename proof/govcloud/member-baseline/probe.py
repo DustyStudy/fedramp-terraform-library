@@ -159,8 +159,10 @@ def ebs_default():
 def password_policy():
     p = client("iam").get_account_password_policy()["PasswordPolicy"]
     ok = (
-        p["MinimumPasswordLength"] >= 15 and p["RequireUppercaseCharacters"] and p["RequireLowercaseCharacters"]
-        and p["RequireNumbers"] and p["RequireSymbols"] and p.get("PasswordReusePrevention", 0) >= 24
+        # Module defaults follow NIST SP 800-63B-4: length and reuse, no composition rules, no expiry.
+        p["MinimumPasswordLength"] >= 15 and p.get("PasswordReusePrevention", 0) >= 24
+        and not any(p[k] for k in ("RequireUppercaseCharacters", "RequireLowercaseCharacters", "RequireNumbers", "RequireSymbols"))
+        and not p["ExpirePasswords"]
     )
     return ok, p
 
@@ -183,7 +185,7 @@ def default_sg_closed():
 check("account-baseline", "Account S3 public access block has all four settings on", account_pab)
 check("account-baseline", "EBS encryption by default is on with the module CMK as default key", ebs_default)
 check("account-baseline", "EBS CMK is customer managed with rotation on", cmk_check(lambda: cfg["ebs_kms_key_arn"]))
-check("account-baseline", "IAM password policy: length >= 15, all classes, reuse >= 24", password_policy)
+check("account-baseline", "IAM password policy: length >= 15, reuse >= 24, no composition rules or expiry (800-63B-4)", password_policy)
 check("account-baseline", "Backup vault uses a rotating CMK and has no Vault Lock", backup_vault)
 check("account-baseline", "Default VPC's default security group has no rules", default_sg_closed)
 
