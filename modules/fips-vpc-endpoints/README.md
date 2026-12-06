@@ -43,6 +43,24 @@ module "fips_vpc_endpoints" {
 - The commercial defaults (`kms-fips`, `ec2-fips`, `sts-fips` plus the
   standard list) were checked against the commercial PrivateLink list.
 
+## Upgrading
+
+- `fips_endpoint_services` now accepts only `-fips` names. A plain name
+  there (for example `ec2`) fails validation: move it to
+  `standard_endpoint_services`. That changes its resource address, so
+  move the state first to keep the endpoint instead of replacing it:
+
+  ```sh
+  terraform state mv 'module.<name>.aws_vpc_endpoint.fips_services["ec2"]' 'module.<name>.aws_vpc_endpoint.standard_services["ec2"]'
+  ```
+
+- The plan role now needs `ec2:DescribeVpcEndpointServices` for the
+  service-name lookup.
+- With a module-level `depends_on` on a resource that changes in the same
+  plan, the partition data source and the defaults built from it are
+  unknown at plan time. Pass `fips_endpoint_services` and
+  `standard_endpoint_services` explicitly in that case.
+
 ## GovCloud
 
 - Planned with `terraform plan` against `aws-us-gov` `us-gov-west-1` with

@@ -259,3 +259,21 @@ run "govcloud_partition_arns" {
     error_message = "The topic CMK policy must build the root ARN from the GovCloud partition."
   }
 }
+
+run "accepts_the_delegated_admin_account" {
+  command = plan
+
+  variables {
+    delegated_admin_account_id = "123456789012"
+  }
+}
+
+run "rejects_running_outside_the_delegated_admin_account" {
+  command = plan
+
+  variables {
+    delegated_admin_account_id = "999999999999"
+  }
+
+  expect_failures = [aws_guardduty_organization_configuration.this]
+}

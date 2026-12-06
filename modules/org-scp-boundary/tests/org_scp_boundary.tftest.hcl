@@ -11,10 +11,13 @@ provider "aws" {
 }
 
 variables {
+  # Partition of the commercial fixtures below (the provider runs in
+  # us-east-1); keeps ARN literals partition-free.
+  partition                = "aws"
   target_ou_or_account_ids = ["ou-abcd-11111111", "123456789012"]
   # Attaching with no exemptions fails the module's check block, which
   # terraform test treats as a run failure.
-  exempt_principal_arns = ["arn:aws:iam::*:role/terraform-deployer"]
+  exempt_principal_arns = ["arn:${var.partition}:iam::*:role/terraform-deployer"]
 }
 
 run "denies_disabling_security_services" {
@@ -121,7 +124,7 @@ run "mfa_removal_requires_mfa" {
   command = plan
 
   variables {
-    exempt_principal_arns = ["arn:aws:iam::*:role/mfa-admin"]
+    exempt_principal_arns = ["arn:${var.partition}:iam::*:role/mfa-admin"]
   }
 
   assert {
@@ -135,7 +138,7 @@ run "mfa_removal_requires_mfa" {
   }
 
   assert {
-    condition     = one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyMfaRemovalWithoutMfa"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/mfa-admin"
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyMfaRemovalWithoutMfa"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:${var.partition}:iam::*:role/mfa-admin"
     error_message = "Exempt principals must be excluded from the MFA removal deny."
   }
 }
@@ -161,14 +164,14 @@ run "exempt_principals_skip_the_baseline_denies" {
   command = plan
 
   variables {
-    exempt_principal_arns = ["arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:aws:iam::*:role/terraform-deployer"]
+    exempt_principal_arns = ["arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:${var.partition}:iam::*:role/terraform-deployer"]
     require_imdsv2        = true # largest policy, for the size check
   }
 
   assert {
     condition = alltrue([
       for sid in ["DenyDisablingSecurityServices", "DenyModifyingAccountBaseline", "DenyMfaRemovalWithoutMfa"] :
-      toset(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == sid]).Condition.ArnNotLike["aws:PrincipalArn"]) == toset(["arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:aws:iam::*:role/terraform-deployer"])
+      toset(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == sid]).Condition.ArnNotLike["aws:PrincipalArn"]) == toset(["arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*", "arn:${var.partition}:iam::*:role/terraform-deployer"])
     ])
     error_message = "Every exempt principal must be excluded from the security-service and baseline denies."
   }
@@ -224,7 +227,7 @@ run "accepts_a_policy_between_5120_and_10240" {
   command = plan
 
   variables {
-    exempt_principal_arns = [for i in range(20) : "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
+    exempt_principal_arns = [for i in range(20) : "arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
   }
 
   assert {
@@ -237,7 +240,7 @@ run "rejects_an_oversized_policy" {
   command = plan
 
   variables {
-    exempt_principal_arns = [for i in range(50) : "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
+    exempt_principal_arns = [for i in range(50) : "arn:${var.partition}:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Role${i}_*"]
   }
 
   expect_failures = [aws_organizations_policy.fedramp_boundary]

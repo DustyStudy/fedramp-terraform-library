@@ -51,6 +51,13 @@ resource "aws_guardduty_organization_configuration" "this" {
       condition     = var.auto_enable || var.auto_enable_organization_members == "NONE"
       error_message = "auto_enable = false now requires auto_enable_organization_members = \"NONE\" (AWS provider v6 removed auto_enable)."
     }
+    # Also what makes this resource (and the feature settings, which depend
+    # on it) wait for the designation when the caller passes
+    # aws_guardduty_organization_admin_account.<name>.id.
+    precondition {
+      condition     = var.delegated_admin_account_id == null || var.delegated_admin_account_id == data.aws_caller_identity.current.account_id
+      error_message = "This module is running in account ${data.aws_caller_identity.current.account_id}, but the GuardDuty delegated administrator is ${coalesce(var.delegated_admin_account_id, "unset")}. Point the provider at the delegated administrator account."
+    }
   }
 }
 

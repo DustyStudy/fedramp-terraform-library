@@ -60,7 +60,7 @@ attachment. Live results: see docs/LIVE-PROOF.md.
   unused, because the backup policy cannot be created there.
 - A GovCloud organization is separate from your commercial one, so run
   this from the GovCloud organization's management account.
-- AWS Organizations allows at most 5 SCPs attached directly to one
+- AWS Organizations allows at most 10 SCPs attached directly to one
   target. If the root is full, target an OU.
 
 ## Before you apply

@@ -90,7 +90,7 @@ docs/LIVE-PROOF.md.
   exempt the role named by `security_account_role_name`. Otherwise the
   GuardDuty detector features fail with AccessDenied on apply, and
   destroy fails too.
-- AWS Organizations allows at most 5 SCPs attached directly to one
+- AWS Organizations allows at most 10 SCPs attached directly to one
   target. This root adds two SCPs to each ID in
   `target_ou_or_account_ids`, so pick OUs with room.
 

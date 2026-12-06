@@ -283,6 +283,26 @@ run "backup_key_deletion_window_is_settable_and_bounded" {
   expect_failures = [var.backup_vault_kms_key_deletion_window_in_days]
 }
 
+run "backup_key_deletion_window_rejects_fractions" {
+  command = plan
+
+  variables {
+    backup_vault_kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.backup_vault_kms_key_deletion_window_in_days]
+}
+
+run "ebs_key_deletion_window_rejects_fractions" {
+  command = plan
+
+  variables {
+    ebs_kms_key_deletion_window_in_days = 7.5
+  }
+
+  expect_failures = [var.ebs_kms_key_deletion_window_in_days]
+}
+
 run "backup_key_deletion_window_defaults_to_30" {
   command = plan
 

@@ -66,8 +66,15 @@ module "org_governance" {
 - `iam_user_exempt_principal_arns` exempts principals (`ArnNotLike`, so
   wildcards work) from `DenyLocalIAMUsersAndAccessKeys`, for example the
   pipeline role that manages a break-glass user. Empty denies everyone.
-- AWS Organizations allows at most 5 SCPs attached directly to one root,
+- AWS Organizations allows at most 10 SCPs attached directly to one root,
   OU or account. Check the target has room before you add this SCP.
+
+## Upgrading
+
+- With a module-level `depends_on` on a resource that changes in the same
+  plan, the partition data source is unknown at plan time, so the `null`
+  defaults of `enable_ai_opt_out_policy` and `enable_backup_policy` cannot
+  be resolved. Pass both explicitly in that case.
 
 ## GovCloud
 
@@ -88,7 +95,7 @@ docs/LIVE-PROOF.md.
 - Identity Center role ARNs carry a region path segment (in GovCloud,
   `sso.amazonaws.com/us-gov-west-1/`). Keep the `*` before
   `AWSReservedSSO_` in exemption patterns.
-- Attach to an OU, not the root, if the root already has 5 SCPs.
+- Attach to an OU, not the root, if the root already has 10 SCPs.
 
 ```hcl
 module "org_governance" {

@@ -16,8 +16,8 @@ variable "ebs_kms_key_deletion_window_in_days" {
   default     = 30
 
   validation {
-    condition     = var.ebs_kms_key_deletion_window_in_days >= 7 && var.ebs_kms_key_deletion_window_in_days <= 30
-    error_message = "ebs_kms_key_deletion_window_in_days must be between 7 and 30."
+    condition     = var.ebs_kms_key_deletion_window_in_days >= 7 && var.ebs_kms_key_deletion_window_in_days <= 30 && floor(var.ebs_kms_key_deletion_window_in_days) == var.ebs_kms_key_deletion_window_in_days
+    error_message = "ebs_kms_key_deletion_window_in_days must be a whole number between 7 and 30."
   }
 }
 
@@ -107,8 +107,8 @@ variable "backup_vault_kms_key_deletion_window_in_days" {
   default     = 30
 
   validation {
-    condition     = var.backup_vault_kms_key_deletion_window_in_days >= 7 && var.backup_vault_kms_key_deletion_window_in_days <= 30
-    error_message = "backup_vault_kms_key_deletion_window_in_days must be between 7 and 30."
+    condition     = var.backup_vault_kms_key_deletion_window_in_days >= 7 && var.backup_vault_kms_key_deletion_window_in_days <= 30 && floor(var.backup_vault_kms_key_deletion_window_in_days) == var.backup_vault_kms_key_deletion_window_in_days
+    error_message = "backup_vault_kms_key_deletion_window_in_days must be a whole number between 7 and 30."
   }
 }
 

@@ -119,3 +119,17 @@ variable "enable_findings_notifications" {
     into its 30-day deletion window.
   EOT
 }
+
+variable "delegated_admin_account_id" {
+  type        = string
+  default     = null
+  description = <<-EOT
+    Account ID of the GuardDuty delegated administrator. Pass
+    aws_guardduty_organization_admin_account.<name>.id when the same root
+    designates it: the organization configuration then waits for the
+    designation, and the plan fails if this module's provider is not that
+    account. The detector is still created first, which the designation
+    needs to not collide with (designating an account creates a detector
+    in it). null skips both.
+  EOT
+}
