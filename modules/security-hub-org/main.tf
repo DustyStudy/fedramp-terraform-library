@@ -1,7 +1,8 @@
 # Enables AWS Security Hub with the default standards (AWS Foundational
 # Security Best Practices + CIS AWS Foundations), plus organization
 # auto-enrollment. Deploy from the Security Hub delegated administrator
-# account.
+# account. enable_default_standards = false with enable_nist_800_53 = true
+# subscribes NIST SP 800-53 Rev5 only.
 #
 # The NIST SP 800-53 Rev5 standard is subscribed in this account only.
 # Member accounts get the default standards; pushing NIST to them needs
@@ -15,15 +16,28 @@ data "aws_partition" "current" {}
 data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
+locals {
+  central_configuration = var.organization_configuration_type == "CENTRAL"
+}
+
 resource "aws_securityhub_account" "this" {
-  enable_default_standards = true
+  enable_default_standards = var.enable_default_standards
 }
 
 resource "aws_securityhub_organization_configuration" "this" {
-  auto_enable           = true
-  auto_enable_standards = var.auto_enable_standards ? "DEFAULT" : "NONE"
+  # Central configuration hands enrollment to configuration policies, and
+  # Security Hub rejects auto-enable with it.
+  auto_enable           = !local.central_configuration
+  auto_enable_standards = var.auto_enable_standards && !local.central_configuration ? "DEFAULT" : "NONE"
 
-  depends_on = [aws_securityhub_account.this]
+  dynamic "organization_configuration" {
+    for_each = var.organization_configuration_type == null ? [] : [var.organization_configuration_type]
+    content {
+      configuration_type = organization_configuration.value
+    }
+  }
+
+  depends_on = [aws_securityhub_account.this, aws_securityhub_finding_aggregator.this]
 
   lifecycle {
     # Also what makes this resource wait for the designation when the

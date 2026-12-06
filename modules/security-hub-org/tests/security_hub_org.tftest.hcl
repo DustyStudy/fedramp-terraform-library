@@ -87,3 +87,63 @@ run "rejects_running_outside_the_delegated_admin_account" {
 
   expect_failures = [aws_securityhub_organization_configuration.this]
 }
+
+run "nist_800_53_only_without_default_standards" {
+  command = plan
+
+  variables {
+    enable_default_standards = false
+    auto_enable_standards    = false
+  }
+
+  assert {
+    condition     = !aws_securityhub_account.this.enable_default_standards
+    error_message = "enable_default_standards = false must not subscribe the default standards."
+  }
+
+  assert {
+    condition     = length(aws_securityhub_standards_subscription.nist_800_53) == 1 && aws_securityhub_organization_configuration.this.auto_enable_standards == "NONE"
+    error_message = "NIST SP 800-53 Rev5 must be the only standard subscribed, and none auto-enabled for members."
+  }
+}
+
+run "local_configuration_type" {
+  command = plan
+
+  variables {
+    organization_configuration_type = "LOCAL"
+  }
+
+  assert {
+    condition     = aws_securityhub_organization_configuration.this.organization_configuration[0].configuration_type == "LOCAL" && aws_securityhub_organization_configuration.this.auto_enable
+    error_message = "LOCAL must be set explicitly and keep member auto-enable on."
+  }
+}
+
+run "central_configuration_turns_auto_enable_off" {
+  command = plan
+
+  variables {
+    organization_configuration_type = "CENTRAL"
+    enable_finding_aggregator       = true
+  }
+
+  assert {
+    condition = (
+      aws_securityhub_organization_configuration.this.organization_configuration[0].configuration_type == "CENTRAL" &&
+      !aws_securityhub_organization_configuration.this.auto_enable &&
+      aws_securityhub_organization_configuration.this.auto_enable_standards == "NONE"
+    )
+    error_message = "CENTRAL must turn auto-enable and auto-enabled standards off, as Security Hub requires."
+  }
+}
+
+run "rejects_unknown_configuration_type" {
+  command = plan
+
+  variables {
+    organization_configuration_type = "GLOBAL"
+  }
+
+  expect_failures = [var.organization_configuration_type]
+}

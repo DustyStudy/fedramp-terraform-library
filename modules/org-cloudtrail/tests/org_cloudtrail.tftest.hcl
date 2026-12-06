@@ -54,12 +54,12 @@ run "logs_are_encrypted_with_a_rotating_cmk" {
   command = plan
 
   assert {
-    condition     = aws_kms_key.cloudtrail.enable_key_rotation
+    condition     = aws_kms_key.cloudtrail[0].enable_key_rotation
     error_message = "The CloudTrail CMK must rotate (SC-12)."
   }
 
   assert {
-    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.trail.rule).apply_server_side_encryption_by_default).sse_algorithm == "aws:kms"
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.trail[0].rule).apply_server_side_encryption_by_default).sse_algorithm == "aws:kms"
     error_message = "The trail bucket must use SSE-KMS, not SSE-S3."
   }
 }
@@ -69,14 +69,14 @@ run "buckets_block_public_access_and_version" {
 
   assert {
     condition = alltrue([
-      for b in [aws_s3_bucket_public_access_block.trail, aws_s3_bucket_public_access_block.trail_access_log] :
+      for b in [aws_s3_bucket_public_access_block.trail[0], aws_s3_bucket_public_access_block.trail_access_log[0]] :
       b.block_public_acls && b.block_public_policy && b.ignore_public_acls && b.restrict_public_buckets
     ])
     error_message = "Both log buckets must block every form of public access."
   }
 
   assert {
-    condition     = one(aws_s3_bucket_versioning.trail.versioning_configuration).status == "Enabled"
+    condition     = one(aws_s3_bucket_versioning.trail[0].versioning_configuration).status == "Enabled"
     error_message = "The trail bucket must be versioned so deleted logs are recoverable."
   }
 }
@@ -86,7 +86,7 @@ run "bucket_policy_prevents_confused_deputy_and_plain_http" {
 
   assert {
     condition = alltrue([
-      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy.json).Statement :
+      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy[0].json).Statement :
       s.Condition.StringEquals["aws:SourceArn"] == "arn:aws-us-gov:cloudtrail:us-gov-west-1:123456789012:trail/org-security-trail"
       if s.Effect == "Allow"
     ])
@@ -95,14 +95,14 @@ run "bucket_policy_prevents_confused_deputy_and_plain_http" {
 
   assert {
     condition = length([
-      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy.json).Statement : s if s.Effect == "Allow"
+      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy[0].json).Statement : s if s.Effect == "Allow"
     ]) >= 2
     error_message = "The bucket policy must keep CloudTrail's ACL check and log write grants."
   }
 
   assert {
     condition = anytrue([
-      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy.json).Statement :
+      for s in jsondecode(data.aws_iam_policy_document.s3_cloudtrail_policy[0].json).Statement :
       s.Effect == "Deny" && s.Condition.Bool["aws:SecureTransport"] == "false"
     ])
     error_message = "The trail bucket must deny requests made without TLS."
@@ -113,7 +113,7 @@ run "arns_use_the_current_partition" {
   command = plan
 
   assert {
-    condition     = strcontains(data.aws_iam_policy_document.cloudtrail_kms.json, "arn:aws-us-gov:iam::123456789012:root")
+    condition     = strcontains(data.aws_iam_policy_document.cloudtrail_kms[0].json, "arn:aws-us-gov:iam::123456789012:root")
     error_message = "ARNs must use the GovCloud partition when deployed there, not a hardcoded arn:aws."
   }
 }
@@ -143,7 +143,7 @@ run "expired_logs_are_deleted_not_kept_as_old_versions" {
 
   assert {
     condition = alltrue([
-      for lc in [aws_s3_bucket_lifecycle_configuration.trail, aws_s3_bucket_lifecycle_configuration.trail_access_log] :
+      for lc in [aws_s3_bucket_lifecycle_configuration.trail[0], aws_s3_bucket_lifecycle_configuration.trail_access_log[0]] :
       anytrue([for r in lc.rule : length(r.noncurrent_version_expiration) > 0 && r.noncurrent_version_expiration[0].noncurrent_days == 30])
     ])
     error_message = "Both buckets are versioned, so they must expire noncurrent versions too or logs are kept forever."
@@ -226,7 +226,7 @@ run "accepts_multi_year_retention" {
   }
 
   assert {
-    condition     = aws_cloudwatch_log_group.trail.retention_in_days == 1096
+    condition     = aws_cloudwatch_log_group.trail[0].retention_in_days == 1096
     error_message = "A valid CloudWatch Logs retention must be accepted."
   }
 }
@@ -235,7 +235,122 @@ run "key_policy_pins_cloudtrail_to_this_trail_only" {
   command = plan
 
   assert {
-    condition     = one([for s in jsondecode(data.aws_iam_policy_document.cloudtrail_kms.json).Statement : s if s.Sid == "AllowCloudTrailEncrypt"]).Condition == { StringEquals = { "aws:SourceArn" = "arn:aws-us-gov:cloudtrail:us-gov-west-1:123456789012:trail/org-security-trail" } }
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.cloudtrail_kms[0].json).Statement : s if s.Sid == "AllowCloudTrailEncrypt"]).Condition == { StringEquals = { "aws:SourceArn" = "arn:aws-us-gov:cloudtrail:us-gov-west-1:123456789012:trail/org-security-trail" } }
     error_message = "CloudTrail's use of the key must be conditioned on aws:SourceArn only, the key CloudTrail documents for KMS calls."
   }
+}
+
+run "creates_its_own_bucket_key_log_group_and_topic_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_s3_bucket.trail) == 1 && length(aws_s3_bucket.trail_access_log) == 1 && length(aws_kms_key.cloudtrail) == 1
+    error_message = "By default the module must create the trail bucket, access log bucket and CMK."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_log_group.trail) == 1 && length(aws_iam_role.cloudtrail_to_cloudwatch) == 1 && length(aws_sns_topic.cloudtrail_alerts) == 1
+    error_message = "CloudWatch Logs delivery and the SNS topic must stay on by default."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.org.s3_key_prefix == null
+    error_message = "The trail must write at the bucket root by default."
+  }
+}
+
+run "existing_bucket_and_key_with_no_extras" {
+  command = plan
+
+  variables {
+    existing_bucket_name     = "govcloud-org-logs-111111111111"
+    existing_kms_key_arn     = "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+    s3_key_prefix            = "cloudtrail"
+    enable_cloudwatch_logs   = false
+    enable_sns_notifications = false
+    log_s3_data_events       = false
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket.trail) == 0 && length(aws_s3_bucket.trail_access_log) == 0 && length(aws_s3_bucket_policy.trail) == 0 && length(aws_kms_key.cloudtrail) == 0
+    error_message = "With an existing bucket and key, the module must create no bucket, bucket policy or key."
+  }
+
+  assert {
+    condition = (
+      aws_cloudtrail.org.s3_bucket_name == "govcloud-org-logs-111111111111" &&
+      aws_cloudtrail.org.s3_key_prefix == "cloudtrail" &&
+      aws_cloudtrail.org.kms_key_id == "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+    )
+    error_message = "The trail must deliver to the existing bucket and prefix, encrypted with the existing key."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.org.cloud_watch_logs_group_arn == null && aws_cloudtrail.org.cloud_watch_logs_role_arn == null && aws_cloudtrail.org.sns_topic_name == null
+    error_message = "With CloudWatch Logs and SNS off, the trail must reference neither."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_log_group.trail) == 0 && length(aws_iam_role.cloudtrail_to_cloudwatch) == 0 && length(aws_sns_topic.cloudtrail_alerts) == 0
+    error_message = "With CloudWatch Logs and SNS off, no log group, role or topic may be created."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.org.is_organization_trail && aws_cloudtrail.org.enable_log_file_validation
+    error_message = "The trail must stay an organization trail with log file validation (AU-9)."
+  }
+
+  assert {
+    condition     = output.log_bucket_name == "govcloud-org-logs-111111111111" && output.access_log_bucket_name == null && output.log_group_name == null && output.sns_topic_arn == null
+    error_message = "Outputs must report the existing bucket and null for what was not created."
+  }
+}
+
+run "existing_key_encrypts_the_module_bucket_and_log_group" {
+  command = plan
+
+  variables {
+    existing_kms_key_arn = "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+  }
+
+  assert {
+    condition     = one(one(aws_s3_bucket_server_side_encryption_configuration.trail[0].rule).apply_server_side_encryption_by_default).kms_master_key_id == "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+    error_message = "The module's bucket must use the existing key for SSE-KMS."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.trail[0].kms_key_id == "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555" && output.kms_key_arn == "arn:aws-us-gov:kms:us-gov-west-1:111111111111:key/11111111-2222-3333-4444-555555555555"
+    error_message = "The log group and output must use the existing key."
+  }
+}
+
+run "rejects_object_lock_on_an_existing_bucket" {
+  command = plan
+
+  variables {
+    existing_bucket_name       = "govcloud-org-logs-111111111111"
+    object_lock_retention_days = 365
+  }
+
+  expect_failures = [var.existing_bucket_name]
+}
+
+run "rejects_a_key_alias_as_existing_key" {
+  command = plan
+
+  variables {
+    existing_kms_key_arn = "arn:aws-us-gov:kms:us-gov-west-1:111111111111:alias/govcloud-org-logs"
+  }
+
+  expect_failures = [var.existing_kms_key_arn]
+}
+
+run "rejects_dotted_existing_bucket_names" {
+  command = plan
+
+  variables {
+    existing_bucket_name = "org.logs"
+  }
+
+  expect_failures = [var.existing_bucket_name]
 }

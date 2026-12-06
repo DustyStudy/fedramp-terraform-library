@@ -58,6 +58,16 @@ data "aws_iam_policy_document" "workload_perimeter_scp" {
       "iam:CreateAccessKey"
     ]
     resources = ["*"]
+
+    # Omitted when empty, for the same reason as the Object Lock deny below.
+    dynamic "condition" {
+      for_each = length(var.iam_user_exempt_principal_arns) > 0 ? [1] : []
+      content {
+        test     = "ArnNotLike"
+        variable = "aws:PrincipalArn"
+        values   = var.iam_user_exempt_principal_arns
+      }
+    }
   }
 
   # Protect S3 Object Lock / WORM Retention (AU-9). Bucket-level config is
@@ -98,6 +108,8 @@ resource "aws_organizations_policy" "workload_perimeter" {
 
 # --- 2. AI Services Opt-Out Policy (Data Sovereignty / MP-2) ---
 resource "aws_organizations_policy" "ai_opt_out" {
+  count = var.enable_ai_opt_out_policy ? 1 : 0
+
   name        = "fedramp-ai-opt-out-policy"
   description = "Opt out of AWS AI/ML services training on organizational data"
   type        = "AISERVICES_OPT_OUT_POLICY"
@@ -115,6 +127,8 @@ resource "aws_organizations_policy" "ai_opt_out" {
 
 # --- 3. Centralized Backup Policy (WORM / CP-9) ---
 resource "aws_organizations_policy" "backup_policy" {
+  count = var.enable_backup_policy ? 1 : 0
+
   name        = "fedramp-centralized-backup-policy"
   description = var.copy_destination_region == "" ? "Enforces automated daily backups" : "Enforces automated daily backups with a cross-region copy"
   type        = "BACKUP_POLICY"
@@ -200,13 +214,13 @@ resource "aws_organizations_policy_attachment" "perimeter_attachment" {
 }
 
 resource "aws_organizations_policy_attachment" "ai_opt_out_attachment" {
-  count     = length(var.target_ou_or_account_ids)
-  policy_id = aws_organizations_policy.ai_opt_out.id
+  count     = var.enable_ai_opt_out_policy ? length(var.target_ou_or_account_ids) : 0
+  policy_id = aws_organizations_policy.ai_opt_out[0].id
   target_id = var.target_ou_or_account_ids[count.index]
 }
 
 resource "aws_organizations_policy_attachment" "backup_attachment" {
-  count     = length(var.target_ou_or_account_ids)
-  policy_id = aws_organizations_policy.backup_policy.id
+  count     = var.enable_backup_policy ? length(var.target_ou_or_account_ids) : 0
+  policy_id = aws_organizations_policy.backup_policy[0].id
   target_id = var.target_ou_or_account_ids[count.index]
 }

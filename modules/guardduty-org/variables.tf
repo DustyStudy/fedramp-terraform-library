@@ -69,3 +69,53 @@ variable "auto_enable_organization_features" {
     error_message = "auto_enable_organization_features must be ALL, NEW, NONE or null."
   }
 }
+
+variable "protection_features" {
+  type        = set(string)
+  default     = ["S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION"]
+  description = <<-EOT
+    Paid GuardDuty protections to turn on, for this account and (per
+    auto_enable_organization_features) member accounts: S3_DATA_EVENTS (S3
+    Protection), EKS_AUDIT_LOGS (EKS audit log monitoring) and
+    EBS_MALWARE_PROTECTION (EBS malware scanning). The default turns all
+    three on, as before. Removing one later only drops it from Terraform
+    state; to turn it off, list it in disabled_features.
+  EOT
+
+  validation {
+    condition     = alltrue([for f in var.protection_features : contains(["S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION"], f)])
+    error_message = "protection_features may contain only S3_DATA_EVENTS, EKS_AUDIT_LOGS and EBS_MALWARE_PROTECTION (see additional_features for RDS and Lambda)."
+  }
+}
+
+variable "disabled_features" {
+  type        = set(string)
+  default     = []
+  description = <<-EOT
+    GuardDuty protections to turn off explicitly: status DISABLED on this
+    detector and auto-enable NONE for member accounts. GuardDuty turns some
+    protections on by itself for a new detector, so a low-cost org lists
+    every paid protection it does not want here, for example all of
+    S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS,
+    LAMBDA_NETWORK_LOGS and RUNTIME_MONITORING (with protection_features
+    and additional_features set to []). Must not overlap the enabled
+    features. Drop any feature the region rejects.
+  EOT
+
+  validation {
+    condition     = alltrue([for f in var.disabled_features : contains(["S3_DATA_EVENTS", "EKS_AUDIT_LOGS", "EBS_MALWARE_PROTECTION", "RDS_LOGIN_EVENTS", "LAMBDA_NETWORK_LOGS", "RUNTIME_MONITORING"], f)])
+    error_message = "disabled_features may contain only S3_DATA_EVENTS, EKS_AUDIT_LOGS, EBS_MALWARE_PROTECTION, RDS_LOGIN_EVENTS, LAMBDA_NETWORK_LOGS and RUNTIME_MONITORING."
+  }
+}
+
+variable "enable_findings_notifications" {
+  type        = bool
+  default     = true
+  description = <<-EOT
+    Create the Medium+ findings path: an EventBridge rule, an SNS topic and
+    the customer-managed KMS key that encrypts it (the key bills monthly).
+    Set false when findings are read in GuardDuty or Security Hub only.
+    Turning it off on an existing deployment deletes them; the key goes
+    into its 30-day deletion window.
+  EOT
+}

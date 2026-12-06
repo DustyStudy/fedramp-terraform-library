@@ -6,7 +6,10 @@ locals {
 
   # Bucket ARNs are built from names so the policies below render at plan
   # time and show up in full in plan output for review.
-  trail_bucket_name      = "${var.trail_name}-logs-${local.account_id}-${local.region}"
+  create_bucket          = var.existing_bucket_name == null
+  create_kms_key         = var.existing_kms_key_arn == null
+  kms_key_arn            = local.create_kms_key ? aws_kms_key.cloudtrail[0].arn : var.existing_kms_key_arn
+  trail_bucket_name      = coalesce(var.existing_bucket_name, "${var.trail_name}-logs-${local.account_id}-${local.region}")
   trail_bucket_arn       = "arn:${local.partition}:s3:::${local.trail_bucket_name}"
   access_log_bucket_name = "${var.trail_name}-access-logs-${local.account_id}-${local.region}"
   access_log_bucket_arn  = "arn:${local.partition}:s3:::${local.access_log_bucket_name}"
@@ -14,6 +17,8 @@ locals {
 
 # KMS Key Policy for CloudTrail
 data "aws_iam_policy_document" "cloudtrail_kms" {
+  count = local.create_kms_key ? 1 : 0
+
   #checkov:skip=CKV_AWS_109:KMS administrative and service operations require root wildcard scoping
   #checkov:skip=CKV_AWS_111:KMS key management requires constrained write access
   #checkov:skip=CKV_AWS_356:KMS key policies require wildcard resource within the key definition itself
@@ -67,25 +72,31 @@ data "aws_iam_policy_document" "cloudtrail_kms" {
 }
 
 resource "aws_kms_key" "cloudtrail" {
+  count = local.create_kms_key ? 1 : 0
+
   description             = "KMS key for Org CloudTrail compliance"
   deletion_window_in_days = 30
   enable_key_rotation     = true
-  policy                  = data.aws_iam_policy_document.cloudtrail_kms.json
+  policy                  = data.aws_iam_policy_document.cloudtrail_kms[0].json
 }
 
 resource "aws_sns_topic" "cloudtrail_alerts" {
+  count = var.enable_sns_notifications ? 1 : 0
+
   name              = "${var.trail_name}-alerts"
-  kms_master_key_id = aws_kms_key.cloudtrail.id
+  kms_master_key_id = local.kms_key_arn
 }
 
 # CloudTrail refuses to use a topic it isn't allowed to publish to, and
 # without a source condition any account's trail could publish here.
 data "aws_iam_policy_document" "cloudtrail_alerts_topic" {
+  count = var.enable_sns_notifications ? 1 : 0
+
   statement {
     sid       = "AllowCloudTrailPublish"
     effect    = "Allow"
     actions   = ["sns:Publish"]
-    resources = [aws_sns_topic.cloudtrail_alerts.arn]
+    resources = [aws_sns_topic.cloudtrail_alerts[0].arn]
 
     principals {
       type        = "Service"
@@ -101,8 +112,10 @@ data "aws_iam_policy_document" "cloudtrail_alerts_topic" {
 }
 
 resource "aws_sns_topic_policy" "cloudtrail_alerts" {
-  arn    = aws_sns_topic.cloudtrail_alerts.arn
-  policy = data.aws_iam_policy_document.cloudtrail_alerts_topic.json
+  count = var.enable_sns_notifications ? 1 : 0
+
+  arn    = aws_sns_topic.cloudtrail_alerts[0].arn
+  policy = data.aws_iam_policy_document.cloudtrail_alerts_topic[0].json
 }
 
 # --- Trail Access Log Bucket ---
@@ -111,11 +124,15 @@ resource "aws_s3_bucket" "trail_access_log" {
   #checkov:skip=CKV_AWS_144:Cross-region replication not required for access logs
   #checkov:skip=CKV2_AWS_62:Access log bucket does not require event notifications
   #checkov:skip=CKV_AWS_145:S3 server access log destinations only support SSE-S3, not SSE-KMS
+  count = local.create_bucket ? 1 : 0
+
   bucket = local.access_log_bucket_name
 }
 
 resource "aws_s3_bucket_public_access_block" "trail_access_log" {
-  bucket                  = aws_s3_bucket.trail_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket                  = aws_s3_bucket.trail_access_log[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -123,7 +140,9 @@ resource "aws_s3_bucket_public_access_block" "trail_access_log" {
 }
 
 resource "aws_s3_bucket_versioning" "trail_access_log" {
-  bucket = aws_s3_bucket.trail_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail_access_log[0].id
   versioning_configuration {
     status = "Enabled"
   }
@@ -133,7 +152,9 @@ resource "aws_s3_bucket_versioning" "trail_access_log" {
 # encryption is SSE-KMS (an AWS platform restriction on the feature), so
 # this terminal sink uses SSE-S3. Log delivery would otherwise fail silently.
 resource "aws_s3_bucket_server_side_encryption_configuration" "trail_access_log" {
-  bucket = aws_s3_bucket.trail_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail_access_log[0].id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -142,6 +163,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "trail_access_log"
 }
 
 data "aws_iam_policy_document" "trail_access_log_bucket" {
+  count = local.create_bucket ? 1 : 0
+
   statement {
     sid    = "S3ServerAccessLogsPolicy"
     effect = "Allow"
@@ -184,12 +207,16 @@ data "aws_iam_policy_document" "trail_access_log_bucket" {
 }
 
 resource "aws_s3_bucket_policy" "trail_access_log" {
-  bucket = aws_s3_bucket.trail_access_log.id
-  policy = data.aws_iam_policy_document.trail_access_log_bucket.json
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail_access_log[0].id
+  policy = data.aws_iam_policy_document.trail_access_log_bucket[0].json
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "trail_access_log" {
-  bucket = aws_s3_bucket.trail_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail_access_log[0].id
   rule {
     id     = "abort-failed-uploads-and-expire"
     status = "Enabled"
@@ -213,11 +240,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "trail_access_log" {
 resource "aws_s3_bucket" "trail" {
   #checkov:skip=CKV_AWS_144:Cross-region replication is NOT configured by this module. If your contingency plan needs off-site log copies, add S3 replication, or tag the bucket Backup=true (versioning required) and set org-governance copy_destination_region
   #checkov:skip=CKV2_AWS_62:CloudTrail directly delivers logs to S3 and CloudWatch
+  count = local.create_bucket ? 1 : 0
+
   bucket = local.trail_bucket_name
 }
 
 resource "aws_s3_bucket_public_access_block" "trail" {
-  bucket                  = aws_s3_bucket.trail.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket                  = aws_s3_bucket.trail[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -225,7 +256,9 @@ resource "aws_s3_bucket_public_access_block" "trail" {
 }
 
 resource "aws_s3_bucket_versioning" "trail" {
-  bucket = aws_s3_bucket.trail.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail[0].id
   versioning_configuration {
     status = "Enabled"
   }
@@ -234,8 +267,8 @@ resource "aws_s3_bucket_versioning" "trail" {
 # Write-once log files (AU-9), opt-in. S3 allows Object Lock on an existing
 # versioned bucket, so turning this on does not replace the bucket.
 resource "aws_s3_bucket_object_lock_configuration" "trail" {
-  count  = var.object_lock_retention_days == null ? 0 : 1
-  bucket = aws_s3_bucket.trail.id
+  count  = local.create_bucket && var.object_lock_retention_days != null ? 1 : 0
+  bucket = aws_s3_bucket.trail[0].id
 
   rule {
     default_retention {
@@ -255,25 +288,31 @@ resource "aws_s3_bucket_object_lock_configuration" "trail" {
 }
 
 resource "aws_s3_bucket_logging" "trail" {
-  bucket        = aws_s3_bucket.trail.id
-  target_bucket = aws_s3_bucket.trail_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket        = aws_s3_bucket.trail[0].id
+  target_bucket = aws_s3_bucket.trail_access_log[0].id
   target_prefix = "trail-logs/"
 
   depends_on = [aws_s3_bucket_policy.trail_access_log]
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "trail" {
-  bucket = aws_s3_bucket.trail.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail[0].id
   rule {
     apply_server_side_encryption_by_default {
-      kms_master_key_id = aws_kms_key.cloudtrail.arn
+      kms_master_key_id = local.kms_key_arn
       sse_algorithm     = "aws:kms"
     }
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "trail" {
-  bucket = aws_s3_bucket.trail.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail[0].id
   rule {
     id     = "abort-failed-uploads"
     status = "Enabled"
@@ -307,6 +346,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "trail" {
 }
 
 data "aws_iam_policy_document" "s3_cloudtrail_policy" {
+  count = local.create_bucket ? 1 : 0
+
   statement {
     sid    = "AWSCloudTrailAclCheck"
     effect = "Allow"
@@ -367,19 +408,25 @@ data "aws_iam_policy_document" "s3_cloudtrail_policy" {
 }
 
 resource "aws_s3_bucket_policy" "trail" {
-  bucket = aws_s3_bucket.trail.id
-  policy = data.aws_iam_policy_document.s3_cloudtrail_policy.json
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.trail[0].id
+  policy = data.aws_iam_policy_document.s3_cloudtrail_policy[0].json
 }
 
 # --- CloudWatch Logs Integration ---
 resource "aws_cloudwatch_log_group" "trail" {
   #checkov:skip=CKV_AWS_158:KMS encryption managed via CloudTrail KMS CMK integration
+  count = var.enable_cloudwatch_logs ? 1 : 0
+
   name              = "${var.trail_name}-logs"
   retention_in_days = var.log_retention_days
-  kms_key_id        = aws_kms_key.cloudtrail.arn
+  kms_key_id        = local.kms_key_arn
 }
 
 data "aws_iam_policy_document" "cloudtrail_to_cloudwatch_assume" {
+  count = var.enable_cloudwatch_logs ? 1 : 0
+
   statement {
     effect  = "Allow"
     actions = ["sts:AssumeRole"]
@@ -391,25 +438,31 @@ data "aws_iam_policy_document" "cloudtrail_to_cloudwatch_assume" {
 }
 
 resource "aws_iam_role" "cloudtrail_to_cloudwatch" {
+  count = var.enable_cloudwatch_logs ? 1 : 0
+
   name               = "${var.trail_name}-cloudtrail-to-cloudwatch"
-  assume_role_policy = data.aws_iam_policy_document.cloudtrail_to_cloudwatch_assume.json
+  assume_role_policy = data.aws_iam_policy_document.cloudtrail_to_cloudwatch_assume[0].json
 }
 
 data "aws_iam_policy_document" "cloudtrail_to_cloudwatch_policy" {
+  count = var.enable_cloudwatch_logs ? 1 : 0
+
   statement {
     effect = "Allow"
     actions = [
       "logs:CreateLogStream",
       "logs:PutLogEvents"
     ]
-    resources = ["${aws_cloudwatch_log_group.trail.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.trail[0].arn}:*"]
   }
 }
 
 resource "aws_iam_role_policy" "cloudtrail_to_cloudwatch" {
+  count = var.enable_cloudwatch_logs ? 1 : 0
+
   name   = "cloudtrail-cloudwatch-delivery"
-  role   = aws_iam_role.cloudtrail_to_cloudwatch.id
-  policy = data.aws_iam_policy_document.cloudtrail_to_cloudwatch_policy.json
+  role   = aws_iam_role.cloudtrail_to_cloudwatch[0].id
+  policy = data.aws_iam_policy_document.cloudtrail_to_cloudwatch_policy[0].json
 }
 
 # --- CloudTrail Resource ---
@@ -420,11 +473,12 @@ resource "aws_cloudtrail" "org" {
   enable_logging                = true
   enable_log_file_validation    = true
   include_global_service_events = true
-  s3_bucket_name                = aws_s3_bucket.trail.id
-  kms_key_id                    = aws_kms_key.cloudtrail.arn
-  cloud_watch_logs_group_arn    = "${aws_cloudwatch_log_group.trail.arn}:*"
-  cloud_watch_logs_role_arn     = aws_iam_role.cloudtrail_to_cloudwatch.arn
-  sns_topic_name                = aws_sns_topic.cloudtrail_alerts.arn
+  s3_bucket_name                = local.create_bucket ? aws_s3_bucket.trail[0].id : var.existing_bucket_name
+  s3_key_prefix                 = var.s3_key_prefix
+  kms_key_id                    = local.kms_key_arn
+  cloud_watch_logs_group_arn    = var.enable_cloudwatch_logs ? "${aws_cloudwatch_log_group.trail[0].arn}:*" : null
+  cloud_watch_logs_role_arn     = one(aws_iam_role.cloudtrail_to_cloudwatch[*].arn)
+  sns_topic_name                = one(aws_sns_topic.cloudtrail_alerts[*].arn)
 
   event_selector {
     read_write_type           = "All"

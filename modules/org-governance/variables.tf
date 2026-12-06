@@ -70,3 +70,36 @@ variable "backup_regions" {
   type        = list(string)
   default     = ["us-east-1", "us-west-2"]
 }
+
+variable "iam_user_exempt_principal_arns" {
+  description = <<-EOT
+    Principal ARNs exempt from the IAM user and access key deny, for example
+    a pipeline role that must create a break-glass user. Wildcards are
+    allowed (matched with ArnNotLike). Empty (the default) denies everyone
+    in the target OUs and accounts.
+  EOT
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_ai_opt_out_policy" {
+  description = <<-EOT
+    Create and attach the AI services opt-out policy. Set false where the
+    organization can't enable the AISERVICES_OPT_OUT_POLICY type (AWS
+    GovCloud organizations don't offer it). Turning it off on an existing
+    deployment deletes the policy.
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "enable_backup_policy" {
+  description = <<-EOT
+    Create and attach the centralized AWS Backup policy. Set false where the
+    organization can't enable the BACKUP_POLICY type (AWS GovCloud
+    organizations don't offer it) or backups are managed per account.
+    Turning it off on an existing deployment deletes the policy.
+  EOT
+  type        = bool
+  default     = true
+}

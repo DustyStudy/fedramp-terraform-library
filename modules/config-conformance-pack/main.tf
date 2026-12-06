@@ -10,18 +10,27 @@ locals {
   account_id  = data.aws_caller_identity.current.account_id
   region      = data.aws_region.current.name
   partition   = data.aws_partition.current.partition
-  bucket_name = var.config_bucket_name != "" ? var.config_bucket_name : "aws-config-${local.account_id}-${local.region}"
+  bucket_name = coalesce(var.existing_bucket_name, var.config_bucket_name != "" ? var.config_bucket_name : "aws-config-${local.account_id}-${local.region}")
+
+  create_bucket  = var.existing_bucket_name == null
+  create_kms_key = var.existing_kms_key_arn == null
+  kms_key_arn    = local.create_kms_key ? aws_kms_key.config[0].arn : var.existing_kms_key_arn
+  excluding      = length(var.excluded_resource_types) > 0
 
   # Bucket ARNs are built from names so the policies below render at plan
   # time and show up in full in plan output for review.
   bucket_arn            = "arn:${local.partition}:s3:::${local.bucket_name}"
   access_log_bucket_arn = "arn:${local.partition}:s3:::${local.bucket_name}-access-logs"
+  # Where Config writes: <bucket>/[<prefix>/]AWSLogs/<account>/Config/...
+  delivery_object_arn = "${local.bucket_arn}/${var.s3_key_prefix == null ? "" : "${var.s3_key_prefix}/"}AWSLogs/${local.account_id}/Config/*"
 
   create_conformance_pack = var.conformance_pack_template_body != null || var.conformance_pack_template_s3_uri != null
 }
 
 # KMS Key Policy for AWS Config
 data "aws_iam_policy_document" "config_kms" {
+  count = local.create_kms_key ? 1 : 0
+
   #checkov:skip=CKV_AWS_109:KMS administrative and service operations require root wildcard scoping
   #checkov:skip=CKV_AWS_111:KMS key management requires constrained write access
   #checkov:skip=CKV_AWS_356:KMS key policies require wildcard resource within the key definition itself
@@ -61,10 +70,12 @@ data "aws_iam_policy_document" "config_kms" {
 }
 
 resource "aws_kms_key" "config" {
+  count = local.create_kms_key ? 1 : 0
+
   description             = "KMS key for AWS Config compliance"
   deletion_window_in_days = 30
   enable_key_rotation     = true
-  policy                  = data.aws_iam_policy_document.config_kms.json
+  policy                  = data.aws_iam_policy_document.config_kms[0].json
 }
 
 # --- Access Logs Bucket ---
@@ -73,11 +84,15 @@ resource "aws_s3_bucket" "config_access_log" {
   #checkov:skip=CKV_AWS_144:Cross-region replication not required for access logs
   #checkov:skip=CKV2_AWS_62:Access log bucket does not require event notifications
   #checkov:skip=CKV_AWS_145:S3 server access log destinations only support SSE-S3, not SSE-KMS
+  count = local.create_bucket ? 1 : 0
+
   bucket = "${local.bucket_name}-access-logs"
 }
 
 resource "aws_s3_bucket_public_access_block" "config_access_log" {
-  bucket                  = aws_s3_bucket.config_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket                  = aws_s3_bucket.config_access_log[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -85,7 +100,9 @@ resource "aws_s3_bucket_public_access_block" "config_access_log" {
 }
 
 resource "aws_s3_bucket_versioning" "config_access_log" {
-  bucket = aws_s3_bucket.config_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config_access_log[0].id
   versioning_configuration {
     status = "Enabled"
   }
@@ -95,7 +112,9 @@ resource "aws_s3_bucket_versioning" "config_access_log" {
 # encryption is SSE-KMS (an AWS platform restriction on the feature), so
 # this terminal sink uses SSE-S3. Log delivery would otherwise fail silently.
 resource "aws_s3_bucket_server_side_encryption_configuration" "config_access_log" {
-  bucket = aws_s3_bucket.config_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config_access_log[0].id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -104,6 +123,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "config_access_log
 }
 
 data "aws_iam_policy_document" "config_access_log_bucket" {
+  count = local.create_bucket ? 1 : 0
+
   statement {
     sid    = "S3ServerAccessLogsPolicy"
     effect = "Allow"
@@ -146,12 +167,16 @@ data "aws_iam_policy_document" "config_access_log_bucket" {
 }
 
 resource "aws_s3_bucket_policy" "config_access_log" {
-  bucket = aws_s3_bucket.config_access_log.id
-  policy = data.aws_iam_policy_document.config_access_log_bucket.json
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config_access_log[0].id
+  policy = data.aws_iam_policy_document.config_access_log_bucket[0].json
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "config_access_log" {
-  bucket = aws_s3_bucket.config_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config_access_log[0].id
   rule {
     id     = "abort-failed-uploads-and-expire"
     status = "Enabled"
@@ -175,11 +200,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "config_access_log" {
 resource "aws_s3_bucket" "config" {
   #checkov:skip=CKV_AWS_144:Cross-region replication is NOT configured by this module. If your contingency plan needs off-site log copies, add S3 replication, or tag the bucket Backup=true (versioning required) and set org-governance copy_destination_region
   #checkov:skip=CKV2_AWS_62:Config delivery mechanism writes directly without notifications
+  count = local.create_bucket ? 1 : 0
+
   bucket = local.bucket_name
 }
 
 resource "aws_s3_bucket_public_access_block" "config" {
-  bucket                  = aws_s3_bucket.config.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket                  = aws_s3_bucket.config[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -187,21 +216,27 @@ resource "aws_s3_bucket_public_access_block" "config" {
 }
 
 resource "aws_s3_bucket_versioning" "config" {
-  bucket = aws_s3_bucket.config.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config[0].id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_logging" "config" {
-  bucket        = aws_s3_bucket.config.id
-  target_bucket = aws_s3_bucket.config_access_log.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket        = aws_s3_bucket.config[0].id
+  target_bucket = aws_s3_bucket.config_access_log[0].id
   target_prefix = "config-bucket-logs/"
 
   depends_on = [aws_s3_bucket_policy.config_access_log]
 }
 
 data "aws_iam_policy_document" "config_bucket" {
+  count = local.create_bucket ? 1 : 0
+
   statement {
     sid    = "AWSConfigBucketPermissionsCheck"
     effect = "Allow"
@@ -227,7 +262,7 @@ data "aws_iam_policy_document" "config_bucket" {
       identifiers = ["config.amazonaws.com"]
     }
     actions   = ["s3:PutObject"]
-    resources = ["${local.bucket_arn}/AWSLogs/${local.account_id}/Config/*"]
+    resources = [local.delivery_object_arn]
 
     condition {
       test     = "StringEquals"
@@ -261,22 +296,28 @@ data "aws_iam_policy_document" "config_bucket" {
 }
 
 resource "aws_s3_bucket_policy" "config" {
-  bucket = aws_s3_bucket.config.id
-  policy = data.aws_iam_policy_document.config_bucket.json
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config[0].id
+  policy = data.aws_iam_policy_document.config_bucket[0].json
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "config" {
-  bucket = aws_s3_bucket.config.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config[0].id
   rule {
     apply_server_side_encryption_by_default {
-      kms_master_key_id = aws_kms_key.config.arn
+      kms_master_key_id = local.kms_key_arn
       sse_algorithm     = "aws:kms"
     }
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "config" {
-  bucket = aws_s3_bucket.config.id
+  count = local.create_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.config[0].id
   rule {
     id     = "abort-and-transition"
     status = "Enabled"
@@ -332,7 +373,7 @@ data "aws_iam_policy_document" "config_delivery" {
     sid       = "DeliverToConfigBucket"
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:PutObjectAcl"]
-    resources = ["${local.bucket_arn}/AWSLogs/${local.account_id}/Config/*"]
+    resources = [local.delivery_object_arn]
   }
 
   statement {
@@ -346,7 +387,7 @@ data "aws_iam_policy_document" "config_delivery" {
     sid       = "EncryptWithConfigKey"
     effect    = "Allow"
     actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
-    resources = [aws_kms_key.config.arn]
+    resources = [local.kms_key_arn]
   }
 }
 
@@ -362,15 +403,36 @@ resource "aws_config_configuration_recorder" "this" {
   role_arn = aws_iam_role.config_recorder.arn
 
   recording_group {
-    all_supported                 = true
-    include_global_resource_types = var.include_global_resource_types
+    all_supported = !local.excluding
+    # AWS accepts this flag only with all_supported; with exclusions, global
+    # types (IAM) are recorded unless listed in excluded_resource_types.
+    include_global_resource_types = local.excluding ? false : var.include_global_resource_types
+
+    dynamic "exclusion_by_resource_types" {
+      for_each = local.excluding ? [1] : []
+      content {
+        resource_types = var.excluded_resource_types
+      }
+    }
+
+    dynamic "recording_strategy" {
+      for_each = local.excluding ? [1] : []
+      content {
+        use_only = "EXCLUSION_BY_RESOURCE_TYPES"
+      }
+    }
+  }
+
+  recording_mode {
+    recording_frequency = var.recording_frequency
   }
 }
 
 resource "aws_config_delivery_channel" "this" {
   name           = "default"
-  s3_bucket_name = aws_s3_bucket.config.id
-  s3_kms_key_arn = aws_kms_key.config.arn
+  s3_bucket_name = local.bucket_name
+  s3_key_prefix  = var.s3_key_prefix
+  s3_kms_key_arn = local.kms_key_arn
 
   snapshot_delivery_properties {
     delivery_frequency = var.snapshot_delivery_frequency
