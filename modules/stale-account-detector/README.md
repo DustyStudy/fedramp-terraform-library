@@ -49,7 +49,7 @@ home region.
 
 ```hcl
 module "stale_account_detector" {
-  source = "github.com/DustyStudy/fedramp-terraform-library//modules/stale-account-detector?ref=v5.0.0"
+  source = "github.com/DustyStudy/fedramp-terraform-library//modules/stale-account-detector?ref=v5.0.1"
 
   notification_email = "security@example.com"
   member_role_name   = "StaleAccountRead"
