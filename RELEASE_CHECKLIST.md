@@ -33,7 +33,7 @@ external change), N/A.
 | 11 | Release PR: CHANGELOG `[5.0.0]` section with upgrade notes, README `?ref=v5.0.0`, README test summary | PASS | `release.yml`'s awk extracts the 5.0.0 section (upgrade notes first) |
 | 12 | Full CI green on the release PR head | PASS | PR DustyStudy/fedramp-terraform-library#126 at `f6daf93`: pipeline 47718433449, Security Scan 47718433721, CodeQL 47718433517: all 13 checks pass. This docs-only checklist commit reruns CI before merge |
 | 13 | Live checks of changed behaviour | PASS (partial) | All 25 modules deployed and probed in a GovCloud test organization on 2026-12-06, 112/116 checks, misses explained (`docs/LIVE-PROOF.md`). The review fixes R1, R2, R5 and R7 are covered by tests only. The ELB log path of `weak-tls-traffic-detector` has not run against real ALB/NLB logs |
-| 14 | Tag `v5.0.0` and `release.yml` publishes attested assets | OPEN | |
+| 14 | Tag `v5.0.0` and `release.yml` publishes attested assets | PASS | Owner asked for the release 2026-12-06. #126 squash-merged as `b3d3314` (tree identical to the CI-tested head `db496e1`); annotated tag `v5.0.0` on `b3d3314`; release run 47719777905 succeeded; immutable release published 2026-12-07 00:03 UTC with `fedramp-terraform-library-5.0.0.tar.gz`, `SHA256SUMS`, `sbom.spdx.json`; `gh release verify v5.0.0` verified the attestations. The CHANGELOG section is dated 2026-12-06 (UTC 2026-12-07 at publication); immutable notes, left as is |
 
 ## Decisions
 
