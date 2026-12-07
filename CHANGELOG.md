@@ -12,6 +12,10 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Fixed
+
+- `secret-access-burst-detector`: the Logs Insights poll now stops the query before the Lambda times out instead of leaving it running (the role gets `logs:StopQuery`). Same fix as `weak-tls-traffic-detector` in 5.0.0.
+
 ## [5.0.0] - 2026-12-06
 
 Makes every module work in AWS GovCloud (US), proven by a live run of all

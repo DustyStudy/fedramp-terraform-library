@@ -54,6 +54,7 @@ DENIED_CALL_THRESHOLD = int(os.environ.get("DENIED_CALL_THRESHOLD", "20"))
 IGNORED_PRINCIPAL_ARNS = json.loads(os.environ.get("IGNORED_PRINCIPAL_ARNS", "[]"))
 MAX_ROWS = 10_000  # the most rows a Logs Insights query returns
 MAX_MESSAGE_BYTES = 250_000  # SNS rejects a message over 256 KB
+QUERY_MARGIN_SECONDS = 30  # left after the queries for the SNS publish
 
 # Same error codes as logging-monitoring's UnauthorizedApiCalls filter.
 # Filtered to the threshold in the query, so every row is a suspect and a
@@ -81,10 +82,10 @@ READS_QUERY = (
 )
 
 
-def _run_query(query, start, end):
+def _run_query(query, start, end, deadline):
     """Rows of a finished query as dicts. Errors propagate, and a query
-    that ends any way but Complete raises: an unread log must not look
-    like a quiet one. The Lambda timeout bounds the wait."""
+    that ends any way but Complete, or is still running at deadline (epoch
+    seconds), raises: an unread log must not look like a quiet one."""
     # limit: without it a query may return fewer rows than MAX_ROWS, and the
     # truncation check in lambda_handler would never fire.
     query_id = logs.start_query(
@@ -97,6 +98,9 @@ def _run_query(query, start, end):
             return [{field["field"]: field["value"] for field in row} for row in response["results"]]
         if status not in ("Scheduled", "Running"):
             raise RuntimeError(f"Logs Insights query {query_id} ended with status {status}")
+        if time.time() >= deadline:
+            logs.stop_query(queryId=query_id)
+            raise RuntimeError(f"Logs Insights query {query_id} was still {status} near the Lambda timeout; stopped it")
         time.sleep(1)
 
 
@@ -125,8 +129,10 @@ def _notify(subject, message):
 def lambda_handler(event, context):
     end = int(time.time())
     start = end - WINDOW_MINUTES * 60
+    # One deadline for both queries: the second only gets what the first left.
+    deadline = time.time() + context.get_remaining_time_in_millis() / 1000 - QUERY_MARGIN_SECONDS
 
-    denied_rows = _run_query(DENIED_QUERY, start, end)
+    denied_rows = _run_query(DENIED_QUERY, start, end, deadline)
     # A full result may be missing a suspect, so fail rather than report clean.
     if len(denied_rows) >= MAX_ROWS:
         raise RuntimeError(
@@ -143,7 +149,7 @@ def lambda_handler(event, context):
 
     findings = []
     if suspects:  # the second query is only paid for when there is someone to look up
-        reads = _run_query(READS_QUERY, start, end)
+        reads = _run_query(READS_QUERY, start, end, deadline)
         # shortcut: a full result may be missing a suspect's reads, so fail
         # rather than guess. Upgrade to one query per suspect if a log group
         # is busy enough to hit this with a short window.

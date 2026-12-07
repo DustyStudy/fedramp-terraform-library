@@ -144,6 +144,7 @@ alerts. Enable it per account, after a tuning period:
 | Action | Resource | Why |
 |---|---|---|
 | `logs:StartQuery`, `logs:GetQueryResults` | The CloudTrail log group only | Both ARN forms (with and without the trailing `:*`) so the grant matches however IAM presents the log group |
+| `logs:StopQuery` | `*` | Stops its own query when the run nears its timeout; StopQuery has no resource to scope to |
 | `logs:CreateLogStream`, `logs:PutLogEvents` | Its own log group | Terraform creates the group, so the role cannot create log groups |
 | `sns:Publish` | The module's topic | Findings |
 | `sqs:SendMessage` | The module's dead-letter queue | Failed runs |
