@@ -115,7 +115,7 @@ run "role_can_query_only_the_cloudtrail_log_group" {
   assert {
     condition = toset(flatten([
       for s in jsondecode(aws_iam_role_policy.lambda_exec.policy).Statement : s.Action if s.Resource == "*"
-    ])) == toset(["xray:PutTraceSegments", "xray:PutTelemetryRecords"])
+    ])) == toset(["logs:StopQuery", "xray:PutTraceSegments", "xray:PutTelemetryRecords"])
     error_message = "Only actions with no resource type to scope to may use Resource \"*\"."
   }
 
@@ -123,7 +123,7 @@ run "role_can_query_only_the_cloudtrail_log_group" {
     condition = toset(flatten([
       for s in jsondecode(aws_iam_role_policy.lambda_exec.policy).Statement : s.Action
       ])) == toset([
-      "logs:CreateLogStream", "logs:PutLogEvents", "logs:StartQuery", "logs:GetQueryResults", "sns:Publish",
+      "logs:CreateLogStream", "logs:PutLogEvents", "logs:StartQuery", "logs:GetQueryResults", "logs:StopQuery", "sns:Publish",
       "sqs:SendMessage", "kms:Decrypt", "kms:GenerateDataKey*", "xray:PutTraceSegments", "xray:PutTelemetryRecords",
     ])
     error_message = "The detector is detective only: it may query logs and publish findings, nothing else."

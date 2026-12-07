@@ -164,6 +164,14 @@ resource "aws_iam_role_policy" "lambda_exec" {
         Resource = [local.cloudtrail_log_group_arn, "${local.cloudtrail_log_group_arn}:*"]
       },
       {
+        # Stops its own query when the run nears its timeout. StopQuery has
+        # no resource type in the Service Authorization Reference, so IAM
+        # only matches "*".
+        Effect   = "Allow"
+        Action   = ["logs:StopQuery"]
+        Resource = "*"
+      },
+      {
         Effect   = "Allow"
         Action   = ["sns:Publish"]
         Resource = aws_sns_topic.findings.arn
