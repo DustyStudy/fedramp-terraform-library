@@ -12,6 +12,50 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-06
+
+Makes every module work in AWS GovCloud (US), proven by a live run of all
+25 modules in a GovCloud test organization (`docs/LIVE-PROOF.md`), adds the
+`weak-tls-traffic-detector` module and opt-out and bring-your-own inputs
+for low-cost organizations, and adds a KMS deletion-window input to 19
+modules. Major version because `fips-vpc-endpoints` now rejects inputs it
+used to accept; with default inputs no other module changes resources on
+upgrade.
+
+### Upgrade notes
+- **Breaking, `fips-vpc-endpoints`:** a service name without `-fips` in
+  `fips_endpoint_services` is now rejected at plan. Move it to
+  `standard_endpoint_services` and move its endpoint in state with the
+  `terraform state mv` shown in the module README, or Terraform replaces
+  the endpoint. The module now looks up each endpoint service at plan, so
+  the planning role needs `ec2:DescribeVpcEndpointServices`, and a service
+  name the region does not offer fails at plan instead of at apply.
+- `guardduty-org`: if you designate the delegated administrator yourself,
+  pass its account ID as `delegated_admin_account_id` so the module creates
+  its detector first. Designating first turns GuardDuty on in that account
+  and the module's detector then fails to create.
+- `org-governance` in `aws-us-gov`: the AI opt-out and Backup policies are
+  now off by default there (GovCloud organizations have neither policy
+  type). Elsewhere the defaults are unchanged.
+- `iam-access-control`: the unused-access analyzer is now
+  `unused_access[0]`; a `moved` block keeps the existing analyzer. Setting
+  `enable_unused_access_analyzer = false` deletes it.
+- `org-cloudtrail` and `network-perimeter-vpc`: plans that showed a change
+  on every run (the trail's SNS topic, DNS Firewall domains) now show none;
+  nothing changes in AWS.
+- **Stricter input validation:** inputs these checks now reject fail at
+  plan; fix the value before upgrading.
+  - `waf-hardened`: `scope` must be `REGIONAL` or `CLOUDFRONT`, and
+    `CLOUDFRONT` is rejected in `aws-us-gov`.
+  - `moderate/network-boundary/vpc-flow-logs`: `vpc_id` must be a VPC ID,
+    and the generated bucket names must fit S3's 63 characters.
+  - `account-baseline`: `ebs_kms_key_deletion_window_in_days` must be a
+    whole number.
+- Bring-your-own bucket and key inputs: set them on new deployments only.
+  On an existing one Terraform deletes the bucket and key the module
+  created; move them out of state first (`removed` with
+  `destroy = false`).
+
 ### Fixed (AWS GovCloud, found by a plan of every module and a live run in a GovCloud test organization on 2026-12-06)
 - `fips-vpc-endpoints`: the default FIPS list named `ec2-fips` and
   `sts-fips`, which do not exist in `us-gov-west-1`, so apply failed there,
@@ -50,7 +94,9 @@ FedRAMP expects.
 
 ### Added
 - `kms_key_deletion_window_in_days` (whole number, 7-30, default 30) in the
-  19 modules that hardcoded a 30-day window for their KMS keys.
+  19 modules that hardcoded a 30-day window for their KMS keys, and
+  `account-baseline` `backup_vault_kms_key_deletion_window_in_days` for the
+  backup vault key.
 - `iam-access-control`: `enable_unused_access_analyzer` (default `true`).
   The unused-access analyzer is billed per IAM role and user each month; a
   `moved` block keeps an existing analyzer in place on upgrade.
@@ -105,7 +151,8 @@ FedRAMP expects.
 - Outputs of resources that are now optional return null when the
   resource is off: `org-governance` `ai_opt_out_policy_id` and
   `backup_policy_id`, `org-cloudtrail` `access_log_bucket_name` and
-  `log_group_name`, `guardduty-org` `findings_topic_arn`.
+  `log_group_name`, `guardduty-org` `findings_topic_arn`, and
+  `iam-access-control` `unused_access_analyzer_arn`.
 
 ## [4.2.1] - 2026-12-02
 

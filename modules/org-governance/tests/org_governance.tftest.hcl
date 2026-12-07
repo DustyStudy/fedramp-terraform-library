@@ -272,6 +272,16 @@ run "rejects_any_role_iam_user_exemption" {
   expect_failures = [var.iam_user_exempt_principal_arns]
 }
 
+run "rejects_single_char_wildcard_any_role_exemption" {
+  command = plan
+
+  variables {
+    iam_user_exempt_principal_arns = ["arn:aws-us-gov:iam::*:role/?*"]
+  }
+
+  expect_failures = [var.iam_user_exempt_principal_arns]
+}
+
 run "accepts_scoped_sso_role_wildcard_exemption" {
   command = plan
 

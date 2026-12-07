@@ -100,6 +100,11 @@ ALB_LINE = re.compile(
     r'(?:"(?:[^"\\]|\\.)*"|[^"\s]\S*) \S+ \S+ (?:Success|Failed:\S+|-) TID_\S+'
     r"(?: (?P<kex>\S+))?(?: (?P<elb>(?:app|net|gwy)/\S+))?(?: |$)"
 )
+# Log object names carry the load balancer ID with "/" turned into ".":
+# conn_log_<account>_elasticloadbalancing_<region>_app.<name>.<id>_<end>_<ip>_<rand>.log.gz
+# Names allow only letters, digits and hyphens, so "." and "_" delimit them.
+ELB_KEY = re.compile(r"_elasticloadbalancing_[^_]+_((?:app|net)\.[^._]+\.[^._]+)_")
+QUERY_MARGIN_SECONDS = 120  # left after the query for the ELB logs and the import
 
 
 def _absent(value):
@@ -155,9 +160,10 @@ def grade(tls_version, cipher, key_exchange):
 # --- CloudTrail -------------------------------------------------------------
 
 
-def _run_query(query, start, end):
+def _run_query(query, start, end, deadline):
     """Rows of a finished query as dicts. A query that ends any way but
-    Complete raises: an unread log must not look like a quiet one."""
+    Complete, or is still running at deadline (epoch seconds), raises: an
+    unread log must not look like a quiet one."""
     query_id = logs.start_query(
         logGroupName=LOG_GROUP_NAME, startTime=start, endTime=end, queryString=query, limit=MAX_ROWS
     )["queryId"]
@@ -168,6 +174,9 @@ def _run_query(query, start, end):
             return [{field["field"]: field["value"] for field in row} for row in response["results"]]
         if status not in ("Scheduled", "Running"):
             raise RuntimeError(f"Logs Insights query {query_id} ended with status {status}")
+        if time.time() >= deadline:
+            logs.stop_query(queryId=query_id)
+            raise RuntimeError(f"Logs Insights query {query_id} was still {status} near the Lambda timeout; stopped it")
         time.sleep(1)
 
 
@@ -183,8 +192,8 @@ def _utc(value):
             return value
 
 
-def cloudtrail_observations(start, end):
-    rows = _run_query(CLOUDTRAIL_QUERY, start, end)
+def cloudtrail_observations(start, end, deadline):
+    rows = _run_query(CLOUDTRAIL_QUERY, start, end, deadline)
     if len(rows) >= MAX_ROWS:
         raise RuntimeError(
             f"The CloudTrail query returned {len(rows)} rows, the Logs Insights maximum, so it may be "
@@ -262,7 +271,11 @@ def elb_observations(account, region, start, end):
     for key in keys:
         body = s3.get_object(Bucket=ELB_LOG_BUCKET, Key=key)["Body"].read()
         text = gzip.decompress(body).decode("utf-8", "replace") if key.endswith(".gz") else body.decode("utf-8", "replace")
-        source = "alb-connection-log" if key.rsplit("/", 1)[-1].startswith("conn_log_") else "nlb-access-log"
+        name = key.rsplit("/", 1)[-1]
+        source = "alb-connection-log" if name.startswith("conn_log_") else "nlb-access-log"
+        # Older ALB connection log lines have no elb field; the object name does.
+        key_elb = ELB_KEY.search(name)
+        key_elb = key_elb.group(1).replace(".", "/") if key_elb else "-"
         for line in text.splitlines():
             line = line.strip()
             parsed = parse_elb_line(line) if line else None
@@ -270,6 +283,7 @@ def elb_observations(account, region, start, end):
                 unparsed += bool(line)
                 continue
             elb, client, seen, version, cipher, kex = parsed
+            elb = key_elb if elb == "-" else elb
             verdict = grade(version, cipher, kex)
             if verdict is None or verdict[0] == "PASS":
                 continue
@@ -371,7 +385,8 @@ def lambda_handler(event, context):
     start = end - timedelta(hours=WINDOW_HOURS)
     now = end.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
-    observations = cloudtrail_observations(int(start.timestamp()), int(end.timestamp()))
+    deadline = time.time() + context.get_remaining_time_in_millis() / 1000 - QUERY_MARGIN_SECONDS
+    observations = cloudtrail_observations(int(start.timestamp()), int(end.timestamp()), deadline)
     elb_stats = {}
     if ELB_LOG_BUCKET:
         elb_stats, elb_obs = elb_observations(account, region, start, end)

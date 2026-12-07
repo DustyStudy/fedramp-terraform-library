@@ -83,8 +83,8 @@ variable "iam_user_exempt_principal_arns" {
   default     = []
 
   validation {
-    condition     = alltrue([for a in var.iam_user_exempt_principal_arns : can(regex("^arn:aws[a-z-]*:iam::(\\*|[0-9]{12}):(role|user)/[^*]", a))])
-    error_message = "iam_user_exempt_principal_arns entries must look like arn:<partition>:iam::<account or *>:role/<name...> (or user/), with a name that does not start with *."
+    condition     = alltrue([for a in var.iam_user_exempt_principal_arns : can(regex("^arn:aws[a-z-]*:iam::(\\*|[0-9]{12}):(role|user)/[^*?]", a))])
+    error_message = "iam_user_exempt_principal_arns entries must look like arn:<partition>:iam::<account or *>:role/<name...> (or user/), with a name that does not start with * or ?."
   }
 }
 

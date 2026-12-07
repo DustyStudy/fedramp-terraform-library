@@ -96,7 +96,7 @@ run "cloudtrail_only_role_is_read_and_import_only" {
     condition = toset(flatten([
       for s in jsondecode(aws_iam_role_policy.lambda_exec.policy).Statement : s.Action
       ])) == toset([
-      "logs:CreateLogStream", "logs:PutLogEvents", "logs:StartQuery", "logs:GetQueryResults",
+      "logs:CreateLogStream", "logs:PutLogEvents", "logs:StartQuery", "logs:GetQueryResults", "logs:StopQuery",
       "securityhub:BatchImportFindings", "sqs:SendMessage", "kms:Decrypt", "kms:GenerateDataKey*",
       "xray:PutTraceSegments", "xray:PutTelemetryRecords",
     ])
@@ -123,7 +123,7 @@ run "cloudtrail_only_role_is_read_and_import_only" {
   assert {
     condition = toset(flatten([
       for s in jsondecode(aws_iam_role_policy.lambda_exec.policy).Statement : s.Action if s.Resource == "*"
-    ])) == toset(["xray:PutTraceSegments", "xray:PutTelemetryRecords"])
+    ])) == toset(["logs:StopQuery", "xray:PutTraceSegments", "xray:PutTelemetryRecords"])
     error_message = "Only actions with no resource type to scope to may use Resource \"*\"."
   }
 
@@ -348,6 +348,16 @@ run "bucket_arn_is_rejected" {
 
   variables {
     elb_log_bucket = "arn:aws:s3:::org-elb-logs"
+  }
+
+  expect_failures = [var.elb_log_bucket]
+}
+
+run "dotted_bucket_is_rejected" {
+  command = plan
+
+  variables {
+    elb_log_bucket = "org.elb-logs"
   }
 
   expect_failures = [var.elb_log_bucket]
