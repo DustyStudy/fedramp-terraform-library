@@ -12,6 +12,15 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-07
+
+Patch for `secret-access-burst-detector` (finding R8 of the 5.0.0 release
+review).
+
+### Upgrade notes
+- The detector's Lambda role gains `logs:StopQuery`; the role policy is
+  updated in place. No inputs or other resources change.
+
 ### Fixed
 
 - `secret-access-burst-detector`: the Logs Insights poll now stops the query before the Lambda times out instead of leaving it running (the role gets `logs:StopQuery`). Same fix as `weak-tls-traffic-detector` in 5.0.0.
