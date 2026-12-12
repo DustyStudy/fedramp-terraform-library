@@ -67,6 +67,119 @@ run "managed_rule_groups_block" {
     condition     = length(distinct([for r in aws_wafv2_web_acl.this.rule : r.priority])) == length(aws_wafv2_web_acl.this.rule)
     error_message = "Rule priorities must be unique."
   }
+
+  assert {
+    condition     = !contains([for r in aws_wafv2_web_acl.this.rule : r.name], "AWSManagedRulesWindowsRuleSet")
+    error_message = "The Windows rule group must stay off unless enable_windows_rule_set is true: it adds WCU and can block existing traffic."
+  }
+}
+
+run "windows_rule_set_is_opt_in" {
+  command = plan
+
+  variables {
+    enable_windows_rule_set = true
+  }
+
+  assert {
+    condition = one([
+      for r in aws_wafv2_web_acl.this.rule : r.statement[0].managed_rule_group_statement[0].name if r.name == "AWSManagedRulesWindowsRuleSet"
+    ]) == "AWSManagedRulesWindowsRuleSet"
+    error_message = "enable_windows_rule_set must add the AWSManagedRulesWindowsRuleSet rule group (SC-7, SI-10)."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in aws_wafv2_web_acl.this.rule :
+      length(r.override_action[0].none) == 1 && length(r.statement[0].managed_rule_group_statement[0].rule_action_override) == 0 && r.statement[0].managed_rule_group_statement[0].vendor_name == "AWS" && contains(["", null], r.statement[0].managed_rule_group_statement[0].version)
+      if length(r.statement[0].managed_rule_group_statement) > 0
+    ])
+    error_message = "With no overrides and no version set, every managed rule group must come from AWS, keep its own rule actions and use the default version."
+  }
+
+  assert {
+    condition     = length(distinct([for r in aws_wafv2_web_acl.this.rule : r.priority])) == length(aws_wafv2_web_acl.this.rule) && length(aws_wafv2_web_acl.this.rule) == 6
+    error_message = "The Windows rule group must be a sixth rule with its own priority."
+  }
+
+  assert {
+    condition     = alltrue([for r in aws_wafv2_web_acl.this.rule : !r.visibility_config[0].sampled_requests_enabled && r.visibility_config[0].cloudwatch_metrics_enabled])
+    error_message = "The Windows rule group must send metrics and keep request sampling off like the other rules (SC-28)."
+  }
+}
+
+run "windows_rule_set_pins_version_and_overrides_rule_actions" {
+  command = plan
+
+  variables {
+    enable_windows_rule_set      = true
+    windows_rule_set_version     = "Version_2.8"
+    windows_rule_set_block_rules = ["IIS2Bleed_URIPATH", "IISStaleQueryPointerAuthBypass"]
+    rule_action_overrides = {
+      AWSManagedRulesWindowsRuleSet = ["PowerShellCommands_BODY"]
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      for r in aws_wafv2_web_acl.this.rule :
+      r.name == "AWSManagedRulesWindowsRuleSet" ? r.statement[0].managed_rule_group_statement[0].version == "Version_2.8" : contains(["", null], r.statement[0].managed_rule_group_statement[0].version)
+      if length(r.statement[0].managed_rule_group_statement) > 0
+    ])
+    error_message = "windows_rule_set_version must pin the Windows rule group only."
+  }
+
+  assert {
+    condition = one([
+      for r in aws_wafv2_web_acl.this.rule : toset([
+        for o in r.statement[0].managed_rule_group_statement[0].rule_action_override : o.name if length(o.action_to_use[0].block) == 1
+      ]) if r.name == "AWSManagedRulesWindowsRuleSet"
+    ]) == toset(["IIS2Bleed_URIPATH", "IISStaleQueryPointerAuthBypass"])
+    error_message = "Rules in windows_rule_set_block_rules must be overridden to block: AWS ships its new CVE rules as count."
+  }
+
+  assert {
+    condition = one([
+      for r in aws_wafv2_web_acl.this.rule : [
+        for o in r.statement[0].managed_rule_group_statement[0].rule_action_override : o.name if length(o.action_to_use[0].count) == 1
+      ] if r.name == "AWSManagedRulesWindowsRuleSet"
+    ]) == ["PowerShellCommands_BODY"]
+    error_message = "The named rule must be overridden to count in the Windows rule group."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in aws_wafv2_web_acl.this.rule :
+      length(r.statement[0].managed_rule_group_statement[0].rule_action_override) == 0
+      if length(r.statement[0].managed_rule_group_statement) > 0 && r.name != "AWSManagedRulesWindowsRuleSet"
+    ])
+    error_message = "Windows overrides must not touch the other rule groups."
+  }
+}
+
+run "rejects_windows_rule_in_both_block_and_count" {
+  command = plan
+
+  variables {
+    enable_windows_rule_set      = true
+    windows_rule_set_block_rules = ["IIS2Bleed_URIPATH"]
+    rule_action_overrides = {
+      AWSManagedRulesWindowsRuleSet = ["IIS2Bleed_URIPATH"]
+    }
+  }
+
+  expect_failures = [var.windows_rule_set_block_rules]
+}
+
+run "rejects_windows_rule_set_version_without_prefix" {
+  command = plan
+
+  variables {
+    enable_windows_rule_set  = true
+    windows_rule_set_version = "2.8"
+  }
+
+  expect_failures = [var.windows_rule_set_version]
 }
 
 run "rate_limit_blocks_per_ip" {

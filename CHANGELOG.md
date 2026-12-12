@@ -12,6 +12,19 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Added
+- `waf-hardened`: opt-in `enable_windows_rule_set` (default off) adds the
+  AWS managed Windows rule group `AWSManagedRulesWindowsRuleSet` (200 WCU)
+  for web ACLs in front of IIS and ASP.NET hosts, after AWS Security
+  Bulletin 2026-212-AWS (CVE-2026-142748, CVE-2026-145705,
+  CVE-2026-105519). `windows_rule_set_version` pins the version (2.8 or
+  later has rules for all three CVEs). AWS ships those CVE rules as
+  count, so `windows_rule_set_block_rules` switches named rules to block;
+  `rule_action_overrides` accepts the new group for count overrides. With
+  default inputs nothing changes on upgrade. A WAF rule is a stopgap:
+  patching the hosts is still the fix (SI-2). Not checked in AWS GovCloud
+  (US); see the module README.
+
 ## [5.0.1] - 2026-12-07
 
 Patch for `secret-access-burst-detector` (finding R8 of the 5.0.0 release

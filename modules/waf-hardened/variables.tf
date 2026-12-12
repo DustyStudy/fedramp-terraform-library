@@ -32,6 +32,34 @@ variable "enable_sqli_rule_set" {
   description = "Add the AWS managed SQL injection rule group (AWSManagedRulesSQLiRuleSet, 200 WCU), which blocks requests that look like SQL injection (SI-10). Test it against your traffic before production; set false if your app has no SQL backend or you filter SQLi elsewhere."
 }
 
+variable "enable_windows_rule_set" {
+  type        = bool
+  default     = false
+  description = "Add the AWS managed Windows rule group (AWSManagedRulesWindowsRuleSet, 200 WCU), which blocks Windows shell and PowerShell command injection and carries AWS's rules for IIS and ASP.NET CVEs (SC-7, SI-10). The CVE rules only count until you name them in windows_rule_set_block_rules. Off by default because it adds WCU and can block existing traffic; turn it on for web ACLs in front of Windows workloads. It is a stopgap until the hosts are patched, not a replacement for patching (SI-2). Not checked in AWS GovCloud (US); see the module README."
+}
+
+variable "windows_rule_set_block_rules" {
+  type        = list(string)
+  default     = []
+  description = "Rules inside AWSManagedRulesWindowsRuleSet to switch from count to block. AWS ships new CVE rules in this group with the count action, so they block nothing until named here, e.g. [\"ASPNetDynamicCompilationRCE_URIPATH\", \"IISStaleQueryPointerAuthBypass\", \"IIS2Bleed_URIPATH\", \"IIS2Bleed_Range_HEADER\"] from version 2.8. Check what they count against your traffic first. Ignored unless enable_windows_rule_set is true."
+
+  validation {
+    condition     = length(setintersection(var.windows_rule_set_block_rules, lookup(var.rule_action_overrides, "AWSManagedRulesWindowsRuleSet", []))) == 0
+    error_message = "A rule cannot be in both windows_rule_set_block_rules and rule_action_overrides[\"AWSManagedRulesWindowsRuleSet\"]."
+  }
+}
+
+variable "windows_rule_set_version" {
+  type        = string
+  default     = null
+  description = "Version of AWSManagedRulesWindowsRuleSet to pin, as named by `aws wafv2 list-available-managed-rule-group-versions`, e.g. \"Version_2.8\" (not \"2.8\"). null uses the version AWS currently sets as the default, which can be older than the newest static version. AWS expires old versions, so move the pin forward when it publishes a newer one. Ignored unless enable_windows_rule_set is true."
+
+  validation {
+    condition     = var.windows_rule_set_version == null || can(regex("^Version_[0-9]+\\.[0-9]+$", var.windows_rule_set_version))
+    error_message = "windows_rule_set_version must be null or a version name like Version_2.8; list the names with `aws wafv2 list-available-managed-rule-group-versions`."
+  }
+}
+
 variable "rule_action_overrides" {
   type        = map(list(string))
   default     = {}
@@ -43,8 +71,9 @@ variable "rule_action_overrides" {
       "AWSManagedRulesKnownBadInputsRuleSet",
       "AWSManagedRulesSQLiRuleSet",
       "AWSManagedRulesAmazonIpReputationList",
+      "AWSManagedRulesWindowsRuleSet",
     ], g)])
-    error_message = "rule_action_overrides keys must be rule groups this module deploys: AWSManagedRulesCommonRuleSet, AWSManagedRulesKnownBadInputsRuleSet, AWSManagedRulesSQLiRuleSet, AWSManagedRulesAmazonIpReputationList."
+    error_message = "rule_action_overrides keys must be rule groups this module deploys: AWSManagedRulesCommonRuleSet, AWSManagedRulesKnownBadInputsRuleSet, AWSManagedRulesSQLiRuleSet, AWSManagedRulesAmazonIpReputationList, AWSManagedRulesWindowsRuleSet."
   }
 }
 
