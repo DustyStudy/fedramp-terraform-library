@@ -54,7 +54,7 @@ for either.
 | `org-scp-boundary` | AC-3, AC-4, AC-6, SC-7, SC-8, IA-2(1), IA-5 | KSI-CNA-RNT, KSI-CNA-ULN, KSI-IAM-ELP, KSI-IAM-MFA | Region-lock SCP, deny-disable-security-services, insecure-transport deny, MFA-removal deny, optional IMDSv2 requirement |
 | `rds-postgres-hardened` | CP-9, CP-10, SC-8, SC-12, SC-28, IA-5 | KSI-SVC-SIN, KSI-SVC-VCM | Multi-AZ PostgreSQL, `force_ssl`, KMS storage encryption, managed master password |
 | `ssm-patching-hardened` | SI-2, AU-12 | KSI-SVC-EIS | Automated patch baseline (7-day critical approval), weekly maintenance window, KMS-encrypted output logs |
-| `waf-hardened` | SC-5, SI-3, AU-2 | KSI-CNA-RVP, KSI-CNA-MAT | Regional WAFv2 with 3 AWS-managed rule groups + rate limiting, KMS-encrypted logging |
+| `waf-hardened` | SC-5, SI-3, AU-2 | KSI-CNA-RVP, KSI-CNA-MAT | Regional WAFv2 with 4 AWS-managed rule groups + rate limiting, KMS-encrypted logging; opt-in Windows rule group for IIS/ASP.NET exploits (SC-7, SI-10; not a substitute for SI-2 patching) |
 
 See `docs/NIST-800-53-REV5-MATRIX.md` for a control-ID-oriented view across
 all of the above with implementation detail per control.

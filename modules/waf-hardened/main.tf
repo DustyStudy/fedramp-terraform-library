@@ -205,6 +205,56 @@ resource "aws_wafv2_web_acl" "this" {
     }
   }
 
+  # 3b. AWS Managed Windows Rule Set (SC-7, SI-10), off by default. A stopgap
+  # for IIS and ASP.NET exploits; patching the hosts is still the fix (SI-2).
+  # AWS ships new CVE rules in this group as count, so they block only when
+  # named in windows_rule_set_block_rules.
+  dynamic "rule" {
+    for_each = var.enable_windows_rule_set ? [1] : []
+    content {
+      name     = "AWSManagedRulesWindowsRuleSet"
+      priority = 35
+
+      override_action {
+        none {}
+      }
+
+      statement {
+        managed_rule_group_statement {
+          name        = "AWSManagedRulesWindowsRuleSet"
+          vendor_name = "AWS"
+          version     = var.windows_rule_set_version
+
+          dynamic "rule_action_override" {
+            for_each = toset(lookup(var.rule_action_overrides, "AWSManagedRulesWindowsRuleSet", []))
+            content {
+              name = rule_action_override.value
+              action_to_use {
+                count {}
+              }
+            }
+          }
+
+          dynamic "rule_action_override" {
+            for_each = toset(var.windows_rule_set_block_rules)
+            content {
+              name = rule_action_override.value
+              action_to_use {
+                block {}
+              }
+            }
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "WindowsRuleSetMetric"
+        sampled_requests_enabled   = false
+      }
+    }
+  }
+
   # 4. Rate-Based DoS Mitigation (SC-5)
   rule {
     name     = "RateLimitPerIp"
