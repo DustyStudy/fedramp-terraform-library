@@ -38,6 +38,14 @@ updates:
       python-dev:
         patterns: ["*"]
 
+  # The db-client proof function's hash-pinned pg8000 lock.
+  - package-ecosystem: "pip"
+    cooldown:
+      default-days: 7
+    directory: "/proof/member/dataplane"
+    schedule:
+      interval: "weekly"
+
   # The PostgreSQL image digest used by the sql-role-audit CI job.
   - package-ecosystem: "docker-compose"
     cooldown:

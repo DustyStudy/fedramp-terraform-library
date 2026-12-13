@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 rm -rf build
 mkdir build
-python -m pip install --quiet --target build --no-compile "pg8000==1.31.2"
+python -m pip install --quiet --target build --no-compile --require-hashes -r requirements.txt
 curl --fail --silent --show-error --output build/global-bundle.pem \
   https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
 cp handler.py build/
