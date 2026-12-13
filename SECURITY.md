@@ -17,7 +17,7 @@ Please **do not open a public GitHub issue** for a security finding —
 that publishes the gap before there's a fix.
 
 Instead, use GitHub's private reporting for this repo: go to the
-**Security** tab → **Report a vulnerability**, which opens a private
+**Security** tab → **[Report a vulnerability](https://github.com/DustyStudy/fedramp-terraform-library/security/advisories/new)**, which opens a private
 advisory only visible to the maintainer until it's resolved. Include:
 
 - The module and resource(s) affected
