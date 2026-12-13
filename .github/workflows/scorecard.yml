@@ -51,3 +51,4 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
+          fail_on_publish_error: true # fail if api.scorecard.dev rejects the results
