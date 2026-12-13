@@ -269,3 +269,73 @@ run "unused_access_analyzer_can_be_turned_off" {
     error_message = "unused_access_analyzer_arn must be null when the analyzer is off."
   }
 }
+
+run "boundary_locks_tagged_security_topics" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for action in ["sns:DeleteTopic", "sns:Subscribe", "sns:SetTopicAttributes", "sns:PutDataProtectionPolicy", "sns:TagResource", "sns:UntagResource"] :
+      contains(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityTopicChanges"]).Action, action)
+    ])
+    error_message = "The boundary must deny deleting, subscribing to, reconfiguring or retagging security alert topics."
+  }
+
+  assert {
+    condition = (
+      toset(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySubscriptionChanges"]).Action) == toset(["sns:SetSubscriptionAttributes", "sns:Unsubscribe"]) &&
+      one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySubscriptionChanges"]).Resource == "*" &&
+      try(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySubscriptionChanges"]).Condition, null) == null
+    )
+    error_message = "Unsubscribe and SetSubscriptionAttributes carry no topic tag, so they must be denied unconditionally."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityTopicChanges"]).Condition.StringEquals["aws:ResourceTag/fedramp:security"] == "true"
+    error_message = "The topic deny must key on the fedramp:security tag."
+  }
+
+  assert {
+    condition     = aws_sns_topic.root_usage_alerts.tags["fedramp:security"] == "true"
+    error_message = "The root usage alert topic must carry the fedramp:security tag."
+  }
+
+  assert {
+    condition     = length([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityLogBucketChanges"]) == 0
+    error_message = "With no protected buckets the S3 deny is omitted (IAM rejects a statement with no resources)."
+  }
+}
+
+run "boundary_locks_protected_log_buckets" {
+  command = plan
+
+  variables {
+    protected_bucket_arns = ["arn:aws-us-gov:s3:::org-trail-logs"]
+  }
+
+  assert {
+    condition = toset(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityLogBucketChanges"]).Resource) == toset([
+      "arn:aws-us-gov:s3:::org-trail-logs",
+      "arn:aws-us-gov:s3:::org-trail-logs/*",
+    ])
+    error_message = "The S3 deny must cover each protected bucket and its objects."
+  }
+
+  assert {
+    condition = alltrue([
+      for action in ["s3:DeleteBucket", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutLifecycleConfiguration", "s3:PutBucketVersioning", "s3:PutBucketLogging", "s3:PutBucketObjectLockConfiguration", "s3:PutReplicationConfiguration", "s3:PutEncryptionConfiguration", "s3:BypassGovernanceRetention"] :
+      contains(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityLogBucketChanges"]).Action, action)
+    ])
+    error_message = "The S3 deny must cover deletes, lifecycle and versioning on protected buckets."
+  }
+}
+
+run "protected_bucket_arns_rejects_object_paths" {
+  command = plan
+
+  variables {
+    protected_bucket_arns = ["arn:aws:s3:::logs/*"]
+  }
+
+  expect_failures = [var.protected_bucket_arns]
+}

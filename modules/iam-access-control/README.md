@@ -41,6 +41,36 @@ module "iam_access_control" {
   it whose identity policy also allows updating a function can run code as
   that function's execution role, so scope the identity policy to the
   team's own functions.
+- The boundary allows `sns:*` and `s3:*` on this account's resources, so it
+  carves out the security alert path and the log buckets:
+  - SNS topics tagged `fedramp:security = "true"` cannot be deleted,
+    subscribed to, reconfigured, given a data protection policy, tagged or
+    untagged. `sns:Unsubscribe` and `sns:SetSubscriptionAttributes` act on
+    a subscription, where the topic's tag is not reliably available, so
+    they are denied on every topic: a principal under the boundary cannot
+    unsubscribe or change a filter policy anywhere (deleting its own topic
+    still removes its subscriptions). This
+    library tags its own alert topics (root usage, `cis-benchmark-alarms`,
+    CloudTrail, GuardDuty findings, incident notifications); tag any other
+    alert topic the same way. Creating a new topic with that tag is not
+    denied, since it only locks the creator out.
+  - S3 cannot be scoped by bucket tag without turning on S3 ABAC per bucket,
+    so log buckets are protected by ARN: list them in
+    `protected_bucket_arns` and the boundary denies deleting the bucket or
+    its objects and changing its lifecycle, versioning, logging, replication,
+    default encryption, ownership controls, or object lock and retention.
+    The list is empty by default, which adds no S3 deny: set it, for
+    example by building `arn:<partition>:s3:::<name>` from the bucket-name
+    outputs of `org-cloudtrail` and `config-conformance-pack`, wherever
+    those buckets share an account with developers. Bucket policies and
+    ACLs are already denied on every
+    bucket. The library's CloudTrail and Config buckets carry the
+    `fedramp:security` tag so they are easy to find.
+  - What is left: a bounded role can still read the logs and alerts, publish
+    to an alert topic (noise, not suppression), and change or delete any
+    same-account log bucket not listed in `protected_bucket_arns`. In the
+    recommended layout the CloudTrail and Config buckets live in a log
+    archive account, out of reach of `s3:ResourceAccount`.
 - The permission boundary is a ceiling, not a grant — attach it via
   `permissions_boundary` when creating roles/users; it doesn't do anything
   by itself until referenced.
@@ -106,6 +136,7 @@ module "iam_access_control" {
 | developer_role_path | IAM path of the roles a principal under the developer boundary may pass to Lambda. Every role under this path is one a developer's function can run as, so keep the path for roles meant for that. | `string` | `"/developer/"` | no |
 | enable_unused_access_analyzer | Create the unused-access analyzer. It is billed per IAM role and user analyzed per month; set false in cost-limited accounts. | `bool` | `true` | no |
 | kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
+| protected_bucket_arns | ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them or their objects and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny. | `list(string)` | `[]` | no |
 | root_usage_alert_topic_name | n/a | `string` | `"root-account-usage-alerts"` | no |
 | unused_access_age | Days of inactivity before Access Analyzer flags a permission as unused (supports AC-2(3), periodic account review). | `number` | `90` | no |
 

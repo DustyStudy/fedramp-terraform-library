@@ -395,3 +395,20 @@ run "fractional_kms_key_deletion_window_is_rejected" {
 
   expect_failures = [var.kms_key_deletion_window_in_days]
 }
+
+run "cloudwatch_role_trusts_only_this_trail" {
+  command = plan
+
+  assert {
+    condition = (
+      jsondecode(data.aws_iam_policy_document.cloudtrail_to_cloudwatch_assume[0].json).Statement[0].Condition.StringEquals["aws:SourceAccount"] == "123456789012" &&
+      jsondecode(data.aws_iam_policy_document.cloudtrail_to_cloudwatch_assume[0].json).Statement[0].Condition.StringEquals["aws:SourceArn"] == "arn:aws-us-gov:cloudtrail:us-gov-west-1:123456789012:trail/${var.trail_name}"
+    )
+    error_message = "The CloudTrail-to-CloudWatch role must only be assumable for this account's trail (confused deputy)."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.trail[0].tags["fedramp:security"] == "true" && aws_kms_key.cloudtrail[0].tags["fedramp:security"] == "true"
+    error_message = "The trail bucket and log key must carry the fedramp:security tag."
+  }
+}

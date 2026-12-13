@@ -54,6 +54,7 @@ resource "aws_kms_key" "root_usage_alerts" {
 resource "aws_sns_topic" "root_usage_alerts" {
   name              = var.root_usage_alert_topic_name
   kms_master_key_id = aws_kms_key.root_usage_alerts.arn
+  tags              = { "fedramp:security" = "true" }
 }
 
 data "aws_iam_policy_document" "root_usage_alerts_topic" {
@@ -304,6 +305,64 @@ data "aws_iam_policy_document" "developer_permission_boundary" {
       "sqs:SetQueueAttributes"
     ]
     resources = ["*"]
+  }
+
+  # Alert topics tagged fedramp:security=true (this library tags its own) stay
+  # out of reach: no deleting, re-subscribing, blocking publishes, or retagging.
+  statement {
+    sid    = "DenySecurityTopicChanges"
+    effect = "Deny"
+    actions = [
+      "sns:DeleteTopic",
+      "sns:PutDataProtectionPolicy",
+      "sns:RemovePermission",
+      "sns:SetTopicAttributes",
+      "sns:Subscribe",
+      "sns:TagResource",
+      "sns:UntagResource"
+    ]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/fedramp:security"
+      values   = ["true"]
+    }
+  }
+
+  # Unsubscribe and SetSubscriptionAttributes act on a subscription, where the
+  # topic's tag is not reliably in the request context, so they are denied
+  # everywhere: a filter policy that matches nothing silences a topic as well
+  # as an unsubscribe does.
+  statement {
+    sid       = "DenySubscriptionChanges"
+    effect    = "Deny"
+    actions   = ["sns:SetSubscriptionAttributes", "sns:Unsubscribe"]
+    resources = ["*"]
+  }
+
+  # S3 only honours bucket tags in policies once ABAC is turned on per
+  # bucket, so log buckets are protected by ARN instead.
+  dynamic "statement" {
+    for_each = length(var.protected_bucket_arns) > 0 ? [1] : []
+    content {
+      sid    = "DenySecurityLogBucketChanges"
+      effect = "Deny"
+      actions = [
+        "s3:BypassGovernanceRetention",
+        "s3:DeleteBucket",
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion",
+        "s3:PutBucketLogging",
+        "s3:PutBucketObjectLockConfiguration",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutObjectRetention",
+        "s3:PutReplicationConfiguration"
+      ]
+      resources = flatten([for arn in var.protected_bucket_arns : [arn, "${arn}/*"]])
+    }
   }
 
   # No statement above allows these, so today they are a second lock: they

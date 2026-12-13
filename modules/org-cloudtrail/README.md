@@ -33,6 +33,15 @@ module "org_cloudtrail" {
   bucket policy or key, so that bucket's policy and that key's policy must
   already allow this trail (pin `aws:SourceArn` to the trail ARN), deny
   non-TLS access, and keep versioning, access logging and lifecycle rules.
+- The CloudTrail-to-CloudWatch Logs role trusts `cloudtrail.amazonaws.com`
+  only for this trail (`aws:SourceAccount` and `aws:SourceArn`), like the
+  bucket and topic policies.
+- The trail bucket, access-log bucket, KMS key and alert topic are tagged
+  `fedramp:security = "true"`. `iam-access-control`'s developer boundary
+  locks tagged topics, and `org-scp-boundary` locks key-policy changes on
+  tagged keys. The bucket policy itself does not deny deletes or lifecycle
+  changes; pass the bucket ARNs to `iam-access-control`'s
+  `protected_bucket_arns`, or keep the buckets in a log archive account.
 - `enable_cloudwatch_logs = false` and `enable_sns_notifications = false`
   drop the billed CloudWatch Logs copy and the SNS topic. The trail itself
   and log file validation stay on. S3 data events stay on unless

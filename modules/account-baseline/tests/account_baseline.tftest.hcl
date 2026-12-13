@@ -486,3 +486,29 @@ run "govcloud_partition_arns" {
     error_message = "In GovCloud both key policies must name the aws-us-gov account root."
   }
 }
+
+run "backup_key_cannot_be_destroyed_when_vault_is_protected" {
+  command = plan
+
+  variables {
+    protect_backup_vault_recovery_points = true
+    backup_vault_exempt_principal_arns   = ["arn:aws:iam::123456789012:role/terraform-deploy"]
+  }
+
+  assert {
+    condition = (
+      toset(one([for s in jsondecode(aws_kms_key.backup[0].policy).Statement : s if s.Sid == "DenyKeyDestructionExceptExempt"]).Action) == toset(["kms:DisableKey", "kms:PutKeyPolicy", "kms:ScheduleKeyDeletion"]) &&
+      one([for s in jsondecode(aws_kms_key.backup[0].policy).Statement : s if s.Sid == "DenyKeyDestructionExceptExempt"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::123456789012:role/terraform-deploy"
+    )
+    error_message = "With the vault protected, only exempt principals may disable, re-policy or delete the backup key."
+  }
+}
+
+run "backup_key_has_no_deny_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(jsondecode(aws_kms_key.backup[0].policy).Statement) == 1
+    error_message = "The backup key deny is tied to protect_backup_vault_recovery_points."
+  }
+}

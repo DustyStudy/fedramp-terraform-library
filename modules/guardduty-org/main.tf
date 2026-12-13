@@ -131,6 +131,7 @@ resource "aws_sns_topic" "guardduty_findings" {
 
   name              = "guardduty-findings-medium-plus"
   kms_master_key_id = aws_kms_key.guardduty_findings[0].arn
+  tags              = { "fedramp:security" = "true" }
 }
 
 data "aws_iam_policy_document" "guardduty_findings_topic" {

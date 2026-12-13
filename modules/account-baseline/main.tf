@@ -184,6 +184,27 @@ data "aws_iam_policy_document" "backup_kms" {
     actions   = ["kms:*"]
     resources = ["*"]
   }
+
+  # Without this, anyone with kms:* in the account could make every recovery
+  # point the vault policy protects unreadable by disabling or deleting the key.
+  dynamic "statement" {
+    for_each = var.protect_backup_vault_recovery_points ? [1] : []
+    content {
+      sid       = "DenyKeyDestructionExceptExempt"
+      effect    = "Deny"
+      actions   = ["kms:DisableKey", "kms:PutKeyPolicy", "kms:ScheduleKeyDeletion"]
+      resources = ["*"]
+      principals {
+        type        = "AWS"
+        identifiers = ["*"]
+      }
+      condition {
+        test     = "ArnNotLike"
+        variable = "aws:PrincipalArn"
+        values   = var.backup_vault_exempt_principal_arns
+      }
+    }
+  }
 }
 
 resource "aws_kms_key" "backup" {

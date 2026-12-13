@@ -52,3 +52,14 @@ variable "enable_unused_access_analyzer" {
   type        = bool
   default     = true
 }
+
+variable "protected_bucket_arns" {
+  description = "ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them or their objects and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.protected_bucket_arns : can(regex("^arn:aws[a-z-]*:s3:::[a-z0-9.-]+$", arn))])
+    error_message = "Each entry must be a bucket ARN (arn:<partition>:s3:::<bucket>), with no object path."
+  }
+}

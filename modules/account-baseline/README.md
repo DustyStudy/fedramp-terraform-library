@@ -83,6 +83,11 @@ module "account_baseline" {
   none, nobody could change, remove or destroy the policy again. AWS documents a vault
   policy denying `DeleteRecoveryPoint` as an example; confirm lifecycle expiry
   still removes recovery points in a test account before relying on it.
+  The same switch adds a deny to the module-created backup CMK's key policy
+  on `kms:DisableKey`, `kms:PutKeyPolicy` and `kms:ScheduleKeyDeletion` for
+  every principal except `backup_vault_exempt_principal_arns`, so the
+  recovery points cannot be made unreadable by killing the key. A key you
+  supply in `backup_vault_kms_key_arn` needs the same deny in its own policy.
 - **Password defaults follow NIST SP 800-63B-4**, which FedRAMP's IA-5
   guidance points to: a 15-character minimum (8 is allowed only when the
   password is always used with MFA), no composition rules, and no periodic
