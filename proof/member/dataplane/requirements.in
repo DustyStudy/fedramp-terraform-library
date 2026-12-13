@@ -1,4 +1,4 @@
 # Direct pin for the db-client function package. After editing, recompile:
 #
 #   uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 --no-header -o requirements.txt
-pg8000==1.31.2
+pg8000==1.31.5
