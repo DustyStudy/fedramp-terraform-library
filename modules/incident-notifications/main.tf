@@ -60,6 +60,7 @@ resource "aws_kms_key" "incident_notifications" {
 resource "aws_sns_topic" "incident_notifications" {
   name              = "security-incident-notifications"
   kms_master_key_id = aws_kms_key.incident_notifications.arn
+  tags              = { "fedramp:security" = "true" }
 }
 
 data "aws_iam_policy_document" "incident_notifications_topic" {

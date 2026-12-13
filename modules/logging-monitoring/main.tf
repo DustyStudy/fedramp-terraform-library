@@ -68,6 +68,7 @@ resource "aws_kms_key" "cis_alarms" {
 resource "aws_sns_topic" "cis_alarms" {
   name              = "cis-benchmark-alarms"
   kms_master_key_id = aws_kms_key.cis_alarms.arn
+  tags              = { "fedramp:security" = "true" }
 }
 
 data "aws_iam_policy_document" "cis_alarms_topic" {

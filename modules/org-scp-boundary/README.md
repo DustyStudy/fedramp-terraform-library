@@ -1,7 +1,12 @@
 # org-scp-boundary
 
 A region-lock SCP that also denies disabling security/audit services
-(CloudTrail, Config, GuardDuty, Security Hub, KMS key deletion), denies
+(CloudTrail, Config, GuardDuty, Security Hub, Access Analyzer, KMS key
+deletion) or blinding them (Config recorder and delivery-channel changes,
+GuardDuty suppression filters, trusted IP lists and export destinations,
+Security Hub configuration, control and automation-rule changes, Access
+Analyzer archive rules, and key-policy changes on KMS keys tagged
+`fedramp:security = "true"`), denies
 leaving the organization, and denies unencrypted transport to S3/SQS/
 DynamoDB. Optionally (`require_imdsv2 = true`) it also denies launching
 EC2 instances without IMDSv2 and denies switching an instance back to
@@ -32,7 +37,17 @@ module "org_scp_boundary" {
   IMDSv2) reports clean.
 - The SCP is submitted as minified JSON and the plan fails if it exceeds
   the 10,240-character SCP limit. Each `exempt_principal_arns` entry is
-  rendered three times, so prefer a few wildcard ARNs over many exact ones.
+  rendered four times, so prefer a few wildcard ARNs over many exact ones.
+- `DenySecurityKeyPolicyChanges` denies `kms:PutKeyPolicy`, `kms:TagResource`
+  and `kms:UntagResource` only on keys tagged `fedramp:security = "true"`
+  (the CloudTrail and Config keys this library creates), so application
+  teams keep managing their own key policies. Tag any other log key the
+  same way. SCPs do not apply to the management account, so a CloudTrail
+  key created there is not covered.
+- `config:PutConfigurationRecorder` and `config:PutDeliveryChannel` are
+  denied because they can narrow what Config records or send its history
+  elsewhere without stopping the recorder. Your deployment role must be in
+  `exempt_principal_arns` to create or change them.
 
 - `DenyMfaRemovalWithoutMfa` denies `iam:DeactivateMFADevice` and
   `iam:DeleteVirtualMFADevice` unless the caller signed in with MFA
@@ -83,7 +98,7 @@ module "org_scp_boundary" {
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | approved_regions | Regions the SCP allows. null (the default) picks them from the partition the provider runs in: us-gov-west-1 and us-gov-east-1 in GovCloud, us-east-1 and us-west-2 elsewhere. A list must be non-empty and belong to that partition (only us-gov-* regions in GovCloud, none of them outside it), or the plan fails: a region lock naming another partition's regions denies every regional action in the targets. | `list(string)` | `null` | no |
-| exempt_principal_arns | IAM role ARNs (wildcards allowed, e.g. an Identity Center permission set role "arn:<partition>:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*") that the security-service, account-baseline and MFA-removal denies do not apply to. Without one, nobody in a member account, including your deployment pipeline, can create the S3 account public access block, enable GuardDuty features or delete a KMS key once the SCP is attached. Roles that reset users' MFA devices must be listed here: federated/SSO sessions never satisfy the MFA condition. Each ARN is rendered three times in the SCP, which is capped at 10,240 characters. | `list(string)` | `[]` | no |
+| exempt_principal_arns | IAM role ARNs (wildcards allowed, e.g. an Identity Center permission set role "arn:<partition>:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_SecurityAdmin_*") that the security-service, account-baseline and MFA-removal denies do not apply to. Without one, nobody in a member account, including your deployment pipeline, can create the S3 account public access block, enable GuardDuty features or delete a KMS key once the SCP is attached. Roles that reset users' MFA devices must be listed here: federated/SSO sessions never satisfy the MFA condition. Each ARN is rendered four times in the SCP, which is capped at 10,240 characters. | `list(string)` | `[]` | no |
 | policy_name | Name of the SCP | `string` | `"fedramp-authorization-boundary-scp"` | no |
 | require_imdsv2 | Add statements that deny launching an EC2 instance without IMDSv2 (HttpTokens = required) and deny switching an instance back to IMDSv1. Off by default: turning it on breaks any launch template, AMI pipeline or tool that still sets HttpTokens to optional. | `bool` | `false` | no |
 | target_ou_or_account_ids | List of Organizational Units or Account IDs to attach this SCP | `list(string)` | `[]` | no |

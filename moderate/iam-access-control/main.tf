@@ -9,6 +9,7 @@ module "iam_access_control" {
 
   allow_password_change_without_mfa = var.allow_password_change_without_mfa
   developer_role_path               = var.developer_role_path
+  protected_bucket_arns             = var.protected_bucket_arns
 }
 
 # Resources lived in this root before 1.3.0.

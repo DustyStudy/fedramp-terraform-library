@@ -12,6 +12,30 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Security
+- `iam-access-control`: the developer boundary denies deleting,
+  subscribing to, reconfiguring or retagging SNS topics tagged
+  `fedramp:security = "true"`, and denies `sns:Unsubscribe` and
+  `sns:SetSubscriptionAttributes` everywhere. New `protected_bucket_arns`
+  (default empty) denies deletes and lifecycle, versioning, logging,
+  replication, encryption, ownership and object-lock changes on the listed
+  log buckets. The library's alert topics, CloudTrail and Config buckets and
+  log keys are now tagged `fedramp:security = "true"`.
+- `org-scp-boundary`: `DenyDisablingSecurityServices` also denies Config
+  recorder and delivery-channel changes, GuardDuty filters, IP sets and
+  publishing-destination deletion, Security Hub configuration, control and
+  automation-rule changes, and Access Analyzer deletion and archive rules.
+  New `DenySecurityKeyPolicyChanges` denies key-policy and tag changes on
+  KMS keys tagged `fedramp:security = "true"`. Each exempt ARN now renders
+  four times in the SCP. Add your deployment role to
+  `exempt_principal_arns` before applying if it manages these settings.
+- `org-cloudtrail`: the CloudTrail-to-CloudWatch Logs role trust is pinned
+  to this trail with `aws:SourceAccount` and `aws:SourceArn`.
+- `account-baseline`: with `protect_backup_vault_recovery_points = true`,
+  the module-created backup CMK denies `kms:DisableKey`, `kms:PutKeyPolicy`
+  and `kms:ScheduleKeyDeletion` to everyone except
+  `backup_vault_exempt_principal_arns`.
+
 ### Added
 - `waf-hardened`: opt-in `enable_windows_rule_set` (default off) adds the
   AWS managed Windows rule group `AWSManagedRulesWindowsRuleSet` (200 WCU)

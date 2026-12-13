@@ -76,6 +76,7 @@ resource "aws_kms_key" "config" {
   deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.config_kms[0].json
+  tags                    = { "fedramp:security" = "true" }
 }
 
 # --- Access Logs Bucket ---
@@ -87,6 +88,7 @@ resource "aws_s3_bucket" "config_access_log" {
   count = local.create_bucket ? 1 : 0
 
   bucket = "${local.bucket_name}-access-logs"
+  tags   = { "fedramp:security" = "true" }
 }
 
 resource "aws_s3_bucket_public_access_block" "config_access_log" {
@@ -203,6 +205,7 @@ resource "aws_s3_bucket" "config" {
   count = local.create_bucket ? 1 : 0
 
   bucket = local.bucket_name
+  tags   = { "fedramp:security" = "true" }
 }
 
 resource "aws_s3_bucket_public_access_block" "config" {

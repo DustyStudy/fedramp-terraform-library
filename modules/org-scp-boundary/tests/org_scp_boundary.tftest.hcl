@@ -349,3 +349,39 @@ run "no_warning_when_not_attached" {
     exempt_principal_arns    = []
   }
 }
+
+run "denies_blinding_detection" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for action in [
+        "config:PutConfigurationRecorder",
+        "config:PutDeliveryChannel",
+        "guardduty:CreateFilter",
+        "guardduty:UpdateFilter",
+        "guardduty:CreateIPSet",
+        "guardduty:UpdateIPSet",
+        "securityhub:UpdateSecurityHubConfiguration",
+        "access-analyzer:DeleteAnalyzer",
+        "access-analyzer:CreateArchiveRule",
+        "securityhub:CreateAutomationRule",
+        "guardduty:DeletePublishingDestination",
+      ] : contains(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenyDisablingSecurityServices"]).Action, action)
+    ])
+    error_message = "The SCP must deny reconfiguring Config, suppressing GuardDuty findings, changing Security Hub, and deleting Access Analyzer."
+  }
+
+  assert {
+    condition = (
+      one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenySecurityKeyPolicyChanges"]).Condition.StringEquals["aws:ResourceTag/fedramp:security"] == "true" &&
+      one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenySecurityKeyPolicyChanges"]).Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/terraform-deployer"
+    )
+    error_message = "Key policy changes must be denied only on tagged security keys, and exempt principals must stay exempt."
+  }
+
+  assert {
+    condition     = toset(one([for s in jsondecode(data.aws_iam_policy_document.fedramp_boundary_scp.json).Statement : s if s.Sid == "DenySecurityKeyPolicyChanges"]).Action) == toset(["kms:PutKeyPolicy", "kms:TagResource", "kms:UntagResource"])
+    error_message = "The key lock must cover untagging, or the tag can be removed before the policy is changed."
+  }
+}

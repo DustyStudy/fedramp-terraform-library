@@ -78,6 +78,7 @@ resource "aws_kms_key" "cloudtrail" {
   deletion_window_in_days = var.kms_key_deletion_window_in_days
   enable_key_rotation     = true
   policy                  = data.aws_iam_policy_document.cloudtrail_kms[0].json
+  tags                    = { "fedramp:security" = "true" }
 }
 
 resource "aws_sns_topic" "cloudtrail_alerts" {
@@ -85,6 +86,7 @@ resource "aws_sns_topic" "cloudtrail_alerts" {
 
   name              = "${var.trail_name}-alerts"
   kms_master_key_id = local.kms_key_arn
+  tags              = { "fedramp:security" = "true" }
 }
 
 # CloudTrail refuses to use a topic it isn't allowed to publish to, and
@@ -127,6 +129,7 @@ resource "aws_s3_bucket" "trail_access_log" {
   count = local.create_bucket ? 1 : 0
 
   bucket = local.access_log_bucket_name
+  tags   = { "fedramp:security" = "true" }
 }
 
 resource "aws_s3_bucket_public_access_block" "trail_access_log" {
@@ -243,6 +246,7 @@ resource "aws_s3_bucket" "trail" {
   count = local.create_bucket ? 1 : 0
 
   bucket = local.trail_bucket_name
+  tags   = { "fedramp:security" = "true" }
 }
 
 resource "aws_s3_bucket_public_access_block" "trail" {
@@ -433,6 +437,17 @@ data "aws_iam_policy_document" "cloudtrail_to_cloudwatch_assume" {
     principals {
       type        = "Service"
       identifiers = ["cloudtrail.amazonaws.com"]
+    }
+    # Only this account's trail may assume the role (confused deputy).
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.trail_arn]
     }
   }
 }

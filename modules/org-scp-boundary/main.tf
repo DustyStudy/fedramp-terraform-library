@@ -40,6 +40,8 @@ data "aws_iam_policy_document" "fedramp_boundary_scp" {
       "config:DeleteConfigRule",
       "config:DeleteConfigurationRecorder",
       "config:DeleteDeliveryChannel",
+      "config:PutConfigurationRecorder",
+      "config:PutDeliveryChannel",
       "config:StopConfigurationRecorder",
       "guardduty:DeleteDetector",
       "guardduty:DisassociateFromMasterAccount",
@@ -48,6 +50,13 @@ data "aws_iam_policy_document" "fedramp_boundary_scp" {
       "guardduty:DeleteMembers",
       "guardduty:StopMonitoringMembers",
       "guardduty:UpdateDetector",
+      # Suppression filters and trusted IP lists hide findings without
+      # turning the detector off.
+      "guardduty:CreateFilter",
+      "guardduty:UpdateFilter",
+      "guardduty:CreateIPSet",
+      "guardduty:UpdateIPSet",
+      "guardduty:DeletePublishingDestination",
       "securityhub:DeleteHub",
       "securityhub:DisableSecurityHub",
       "securityhub:BatchDisableStandards",
@@ -56,10 +65,44 @@ data "aws_iam_policy_document" "fedramp_boundary_scp" {
       "securityhub:DisassociateMembers",
       "securityhub:DeleteMembers",
       "securityhub:DisableImportFindingsForProduct",
+      "securityhub:UpdateSecurityHubConfiguration",
+      "securityhub:UpdateStandardsControl",
+      # Automation rules and archive rules can mark findings suppressed or
+      # archived as they arrive.
+      "securityhub:CreateAutomationRule",
+      "securityhub:BatchUpdateAutomationRules",
+      "access-analyzer:DeleteAnalyzer",
+      "access-analyzer:CreateArchiveRule",
+      "access-analyzer:UpdateArchiveRule",
       "kms:ScheduleKeyDeletion",
       "kms:DisableKey"
     ]
     resources = ["*"]
+
+    dynamic "condition" {
+      for_each = length(var.exempt_principal_arns) > 0 ? [1] : []
+      content {
+        test     = "ArnNotLike"
+        variable = "aws:PrincipalArn"
+        values   = var.exempt_principal_arns
+      }
+    }
+  }
+
+  # Key policies are changed routinely on application keys, so only keys
+  # tagged fedramp:security=true (the library's log keys) are locked, along
+  # with their tags so the lock cannot be peeled off first.
+  statement {
+    sid       = "DenySecurityKeyPolicyChanges"
+    effect    = "Deny"
+    actions   = ["kms:PutKeyPolicy", "kms:TagResource", "kms:UntagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/fedramp:security"
+      values   = ["true"]
+    }
 
     dynamic "condition" {
       for_each = length(var.exempt_principal_arns) > 0 ? [1] : []
@@ -235,7 +278,7 @@ resource "aws_organizations_policy" "fedramp_boundary" {
 
     precondition {
       condition     = length(local.scp_content) <= 10240
-      error_message = "The SCP is ${length(local.scp_content)} characters; Organizations rejects anything over 10,240. exempt_principal_arns is rendered in three statements: list fewer or shorter ARNs (use wildcards)."
+      error_message = "The SCP is ${length(local.scp_content)} characters; Organizations rejects anything over 10,240. exempt_principal_arns is rendered in four statements: list fewer or shorter ARNs (use wildcards)."
     }
   }
 }
