@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/DustyStudy/fedramp-terraform-library/actions/workflows/ci.yml/badge.svg)](https://github.com/DustyStudy/fedramp-terraform-library/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/DustyStudy/fedramp-terraform-library/badge)](https://scorecard.dev/viewer/?uri=github.com/DustyStudy/fedramp-terraform-library)
 
 Reusable Terraform modules that implement common controls and security
 patterns for organizations pursuing **FedRAMP Moderate**, **FedRAMP
