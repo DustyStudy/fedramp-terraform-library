@@ -35,8 +35,16 @@ FedRAMP expects.
   the module-created backup CMK denies `kms:DisableKey`, `kms:PutKeyPolicy`
   and `kms:ScheduleKeyDeletion` to everyone except
   `backup_vault_exempt_principal_arns`.
+- The db-client proof function (`proof/member/dataplane`) installs its
+  dependencies from a hash-pinned `requirements.txt` with
+  `pip --require-hashes`, compiled from `requirements.in` with uv, and
+  Dependabot keeps it current. `pg8000` is bumped to 1.31.5 for
+  CVE-2025-61385 and `python-dateutil` is capped in `requirements.in`.
 
 ### Added
+- OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`), which runs
+  weekly and on pushes to `main`, and a Scorecard badge in the README.
+  Results are published to the public Scorecard API, not to code scanning.
 - `waf-hardened`: opt-in `enable_windows_rule_set` (default off) adds the
   AWS managed Windows rule group `AWSManagedRulesWindowsRuleSet` (200 WCU)
   for web ACLs in front of IIS and ASP.NET hosts, after AWS Security
