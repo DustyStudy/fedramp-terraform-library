@@ -17,10 +17,10 @@ Choose a [deployment track](#why-three-separate-tracks), [find a control impleme
 - **Approach:** 25 shared modules, with root configurations for the Moderate and High
   tracks, plus a map from the 10 FedRAMP 20x KSI clusters to those modules.
   FIPS endpoints and partition-aware ARNs for GovCloud.
-- **Verification:** 377 `terraform test` runs assert the rendered IAM and
+- **Verification:** 379 `terraform test` runs assert the rendered IAM and
   bucket policies at plan time, including an `aws-us-gov` run in every
-  suite, and 523 pytest tests cover the module Lambdas (local run of the
-  GovCloud fix branch, 2026-12-06; CI reruns both on every PR). Checkov, Trivy and Gitleaks run on every PR. See
+  suite, and 527 pytest tests cover the module Lambdas (results at v5.0.1,
+  2026-12-07; CI reruns both on every PR). Checkov, Trivy and Gitleaks run on every PR. See
   [what is verified, and what is not](docs/PROOF.md).
 - **Live use:** sixteen modules were deployed to a real 4-account
   organization and checked with real API calls, including alarm,
@@ -216,7 +216,7 @@ terraform init -backend=false
 terraform test
 ```
 
-Latest results (v5.0.1, 2026-12-07): `terraform validate` 39/39
+Results at v5.0.1 (2026-12-07): `terraform validate` 39/39
 directories, `terraform test` 379/379 runs in 29 directories, pytest 527
 passed, ruff clean, and the full CI pipeline (floor Terraform 1.12.0 and latest 1.17.2,
 TFLint, Checkov, Trivy, Gitleaks, zizmor, CodeQL) green. Tests use dummy
