@@ -45,6 +45,10 @@ updates:
     directory: "/proof/member/dataplane"
     schedule:
       interval: "weekly"
+    # botocore in the Lambda python3.12 runtime requires python-dateutil<3.
+    ignore:
+      - dependency-name: "python-dateutil"
+        versions: [">=3"]
 
   # The PostgreSQL image digest used by the sql-role-audit CI job.
   - package-ecosystem: "docker-compose"

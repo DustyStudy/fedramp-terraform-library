@@ -3,4 +3,4 @@
 #   uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 --no-header -o requirements.txt
 pg8000==1.31.5
 # botocore in the Lambda runtime requires dateutil<3.
-python-dateutil<5
+python-dateutil<3
