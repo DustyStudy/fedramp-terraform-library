@@ -35,10 +35,10 @@ once confirmed.
 
 ## Supported scope
 
-The latest major release line is supported: currently **4.x**. Security
+The latest major release line is supported: currently **5.x**. Security
 fixes ship as a new tagged release on that line (a patch release such as
-`v4.0.1` where the fix is not a breaking change) and are recorded in
-`CHANGELOG.md`. Earlier majors (1.x to 3.x) get no fixes; upgrade using the
+`v5.0.1` where the fix is not a breaking change) and are recorded in
+`CHANGELOG.md`. Earlier majors (1.x to 4.x) get no fixes; upgrade using the
 changelog's upgrade notes. `main` is the development branch and can be
 ahead of the latest release, so pin a release tag or a full commit SHA in
 your `source` reference, not `main`.
