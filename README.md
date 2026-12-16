@@ -243,7 +243,7 @@ Every push and PR to `main` runs automatically via GitHub Actions
 Check the **Actions** tab on GitHub after your first push; new modules
 sometimes get flagged for things that are intentional design choices in a
 security baseline (for example, the permission boundary in
-`modules/iam-access-control` allows `s3:*` and three other whole services
+`modules/iam-access-control` allows `s3:*` and four other whole services
 on this account's resources as a ceiling, then denies the dangerous
 actions; that is deliberate, not an oversight). Where a finding is an accepted
 risk rather than a bug, add a `#checkov:skip=CKV_AWS_XXX:<reason>` comment

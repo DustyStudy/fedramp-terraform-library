@@ -44,8 +44,10 @@ Security Hub org auto-enrollment to skip).
    - `exempt_principal_arns`: roles the boundary SCP's security-service
      and account-baseline denies skip. It has no default because step 2
      fails without it: the SCP denies `s3:PutAccountPublicAccessBlock`,
-     `guardduty:UpdateDetector`, `kms:ScheduleKeyDeletion` and the
-     Config delete calls for everyone else. List the role that applies
+     `config:PutConfigurationRecorder`, `config:PutDeliveryChannel`,
+     `guardduty:UpdateDetector` and `kms:ScheduleKeyDeletion` (apply),
+     and the Config delete calls and `access-analyzer:DeleteAnalyzer`
+     (destroy), for everyone else. List the role that applies
      `member-account-baseline/` in each member account, and, if the
      security account sits under a targeted OU, the role this root
      assumes there. `org-scp-boundary` warns at plan time when the list
@@ -58,7 +60,8 @@ Security Hub org auto-enrollment to skip).
      and passed to `org-governance`. Left `null`, both policies are on
      in commercial AWS and off in GovCloud.
 2. **`member-account-baseline/` second**, once per workload account,
-   using a role matched by `exempt_principal_arns`.
+   using a role matched by `exempt_principal_arns` for both apply and
+   destroy.
 
 Prerequisites this root does not create: the organization with SCPs
 enabled, and the security account with the assumable role. The two

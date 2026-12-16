@@ -6,10 +6,10 @@
 # The role applying (and destroying) this root must be exempt in whatever
 # SCP set the org actually uses: org-scp-boundary's exempt_principal_arns,
 # or the exemptions of another SCP set such as aws-org-guardrails. Without
-# it, org-scp-boundary blocks s3:PutAccountPublicAccessBlock at apply and
-# config:DeleteConfigurationRecorder/DeleteDeliveryChannel at destroy;
-# aws-org-guardrails also blocks config:PutConfigurationRecorder/
-# PutDeliveryChannel at apply and access-analyzer:DeleteAnalyzer at destroy.
+# it, org-scp-boundary blocks s3:PutAccountPublicAccessBlock and
+# config:PutConfigurationRecorder/PutDeliveryChannel at apply, and
+# config:DeleteConfigurationRecorder/DeleteDeliveryChannel and
+# access-analyzer:DeleteAnalyzer at destroy.
 # See ../README.md for the two duplicate-resource conflicts this
 # composition surfaced and why the choices below avoid them.
 
