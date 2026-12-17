@@ -16,5 +16,12 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings*.json)",
+      "Edit(/scripts/check.sh)"
+    ]
   }
 }
