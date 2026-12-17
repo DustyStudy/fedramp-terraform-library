@@ -99,6 +99,7 @@ docs/                 Control mapping, verification record, compliance guides
 examples/             Management-account and member-account baselines composed from the modules
 proof/                Live-test fixtures, not reference code (see proof/README.md)
 tests/                pytest and SQL fixtures for the module Lambdas
+scripts/check.sh      The fast checks CI and the Claude Code Stop hook run
 ```
 
 ## Modules
@@ -239,6 +240,20 @@ Every push and PR to `main` runs automatically via GitHub Actions
   workflow): secret scanning and independent security/compliance scanners
   against the templates themselves
 - **CodeQL** (`codeql.yml`): static analysis of the Lambda Python
+
+`scripts/check.sh` holds the fast checks (`terraform fmt`, the
+terraform-docs tables, ruff and pytest), quiet on success. The required
+`Terraform Format & TFLint`, `Module README tables (terraform-docs)` and
+`Lambda unit tests (pytest, ruff)` jobs call `check.sh fmt`, `check.sh docs`
+and `check.sh lambda`. TFLint, `terraform validate`/`test` across every
+directory (`Terraform Module Tests`), the SQL role audit and the scanners
+stay CI-only because they are slow or need services. In Claude Code cloud
+sessions a Stop hook (`.claude/hooks/on-stop.sh`) runs `scripts/check.sh`
+and sends failures back to Claude, giving up after 3 tries.
+`.claude/settings.json` denies Claude's Edit tool on the hook, the settings
+and `scripts/check.sh`; that is a guardrail only (a shell command can still
+write them), and the required CI jobs are the gate. `REVIEW.md` holds the
+rules for Claude Code Review, and `.github/CODEOWNERS` lists the risky paths.
 
 Check the **Actions** tab on GitHub after your first push; new modules
 sometimes get flagged for things that are intentional design choices in a

@@ -46,6 +46,22 @@ FedRAMP expects.
   3 and later in `/proof/member/dataplane`.
 
 ### Added
+- `scripts/check.sh` runs the fast checks that define done (`terraform fmt`,
+  the terraform-docs README tables with `--output-check`, ruff and pytest),
+  quiet on success. The required `Terraform Format & TFLint`,
+  `Module README tables (terraform-docs)` and
+  `Lambda unit tests (pytest, ruff)` jobs now call `check.sh fmt`,
+  `check.sh docs` and `check.sh lambda`; TFLint, `Terraform Module Tests`,
+  the SQL role audit and the scanners stay CI-only.
+- A Claude Code Stop hook (`.claude/hooks/on-stop.sh`) runs
+  `scripts/check.sh` in cloud sessions and sends failures back to Claude,
+  giving up after 3 tries. `.claude/settings.json` denies Claude's Edit
+  tool on the hook, the settings and `scripts/check.sh`; that is a
+  guardrail only (a shell command can still write them), and the required
+  CI jobs are the gate.
+- `REVIEW.md` for Claude Code Review, and `.github/CODEOWNERS` now lists
+  `modules/`, the Lambda code, `route_findings.py`, `proof/`, the release
+  workflow, `.claude/`, `scripts/check.sh` and the dependency manifests.
 - OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`), which runs
   weekly and on pushes to `main`, and a Scorecard badge in the README.
   Results are published to the public Scorecard API, not to code scanning.

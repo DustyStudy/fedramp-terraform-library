@@ -1,11 +1,35 @@
 # Every change needs a review from an owner once "Require review from
 # Code Owners" is on for main. The last matching pattern wins.
+# Solo repo: branch protection does not require code-owner review yet (the
+# owner can't approve their own PR), so the lines below document the risky
+# paths. Require it once a second maintainer exists.
 * @DustyStudy
+
+# Every module: the inputs, outputs and defaults that consumers deploy.
+/modules/ @DustyStudy
 
 # Organization-wide guardrails and IAM: a mistake here reaches every account.
 /modules/org-scp-boundary/   @DustyStudy
 /modules/org-governance/     @DustyStudy
 /modules/iam-access-control/ @DustyStudy
 
-# Workflows, Dependabot and this file.
-/.github/ @DustyStudy
+# Lambda code that reads accounts, and the script that files GitHub issues
+# with a token.
+/modules/*/lambda/                              @DustyStudy
+/modules/trust-policy-auditor/scripts/          @DustyStudy
+
+# Live-proof stacks: applied with real credentials in test accounts.
+/proof/ @DustyStudy
+
+# Workflows (the release workflow publishes signed assets), Dependabot and
+# this file.
+/.github/                       @DustyStudy
+/.github/workflows/release.yml  @DustyStudy
+
+# The checks that define done, the Claude Code hook and settings, the
+# review rules, and the dependency manifests.
+/.claude/                @DustyStudy
+/scripts/check.sh        @DustyStudy
+/REVIEW.md               @DustyStudy
+/requirements-dev.in     @DustyStudy
+/requirements-dev.txt    @DustyStudy
