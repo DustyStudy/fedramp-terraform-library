@@ -40,13 +40,10 @@ jobs:
           echo "${TFDOCS_SHA256}  tfdocs.tgz" | sha256sum -c -
           tar xzf tfdocs.tgz terraform-docs
 
+      # The same check the Claude Code Stop hook runs. To fix a stale README:
+      # for d in modules/*/; do terraform-docs $d; done
       - name: Fail if a module README is stale
-        run: |
-          for dir in modules/*/; do ./terraform-docs "$dir"; done
-          git diff --exit-code -- modules || {
-            echo "::error::Module README tables are stale. Run: for d in modules/*/; do terraform-docs $d; done"
-            exit 1
-          }
+        run: PATH="$PWD:$PATH" bash scripts/check.sh docs
 
   syntax-and-lint:
     name: Terraform Format & TFLint
@@ -68,8 +65,9 @@ jobs:
         with:
           terraform_version: 1.17.2
 
+      # The same check the Claude Code Stop hook runs; TFLint below stays CI-only.
       - name: Verify Formatting (terraform fmt)
-        run: terraform fmt -check -recursive
+        run: bash scripts/check.sh fmt
 
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
@@ -219,12 +217,12 @@ jobs:
           python-version: "3.12"
 
       # boto3 clients are replaced with mocks in tests/python, so no AWS
-      # access is needed.
+      # access is needed. ruff and pytest: the same checks the Claude Code
+      # Stop hook runs.
       - name: Lint and test the module Lambdas
         run: |
           pip install --require-hashes -r requirements-dev.txt
-          ruff check modules tests
-          python -m pytest tests/python -q
+          bash scripts/check.sh lambda
 
   sql-role-audit:
     name: SQL role audit (PostgreSQL 16)

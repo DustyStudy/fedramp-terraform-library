@@ -40,13 +40,16 @@ There is no pre-commit configuration; CI is the gate. To catch failures
 before pushing, run the same commands CI does, from the repository root:
 
 ```sh
-terraform fmt -check -recursive
+pip install --require-hashes -r requirements-dev.txt   # Python 3.12; the lock is for Linux
+bash scripts/check.sh          # fmt, docs and lambda below, quiet on success
+bash scripts/check.sh fmt      # terraform fmt -check -recursive
+bash scripts/check.sh docs     # terraform-docs v0.24.0 tables up to date
+bash scripts/check.sh lambda   # ruff and pytest
 tflint --init && tflint --recursive --minimum-failure-severity=warning
-for d in modules/*/; do terraform-docs "$d"; done   # then commit any README changes
-pip install --require-hashes -r requirements-dev.txt
-ruff check modules tests
-python -m pytest tests/python -q
 ```
+
+To fix a stale README table: `for d in modules/*/; do terraform-docs "$d"; done`,
+then commit the README changes.
 
 and in each module you changed:
 
