@@ -90,7 +90,7 @@ module "org_scp_boundary" {
   `arn:aws-us-gov:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AccountAdmin_*`.
 - The 10,240-character SCP limit is the same. The GovCloud organization's
   service quota reports 10240.
-- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

@@ -8,7 +8,9 @@ Organization and checked with real API calls: thirteen on 2026-10-04 and
 [later run](#later-run-data-plane) used four of them: it pushed an image,
 sent requests through the web ACL and connected to the database. On
 [2026-12-06](#later-run-aws-govcloud) all 25 modules were deployed to a
-test AWS GovCloud (US) organization. This page records the
+test AWS GovCloud (US) organization, and on
+[2026-12-24](#later-run-aws-govcloud-gaps-closed) again, with all 145 checks
+passing. This page records the
 setup, the results, what the run changed in the library, and what it did
 not cover. Account IDs are replaced with `111122223333`.
 
@@ -389,7 +391,8 @@ What the probes showed, in GovCloud:
 - **Weak TLS.** `weak-tls-traffic-detector` graded real GovCloud CloudTrail
   traffic (round 1: 5 FAIL and 6 WARN) and imported them into Security Hub.
 
-The four misses, none a module defect:
+The four misses, none a module defect (all closed on
+[2026-12-24](#later-run-aws-govcloud-gaps-closed)):
 
 - **Security Hub NIST SP 800-53 standard `INCOMPLETE`.** The reason given
   is `NO_AVAILABLE_CONFIGURATION_RECORDER`: AWS Config is off in the
@@ -421,6 +424,92 @@ Things the run showed about deploying in GovCloud:
   matched the layout before the run, and all four proof stacks' state was
   empty.
 
+## Later run: AWS GovCloud gaps closed
+
+On 2026-12-24 all 25 modules were deployed again to the same test
+organization (`us-gov-west-1`, Terraform 1.16.6, AWS provider 6.75.0, FIPS
+endpoints on every provider) to close what the
+[2026-12-06 run](#later-run-aws-govcloud) left open. A fifth stack,
+`member-dataplane`, sends real traffic, an image, a task and a server
+through the controls. **All 145 checks passed**, after two module bugs
+were fixed during the run. A plan of every stack afterwards showed no
+changes.
+
+| Stack | Account | Result |
+|---|---|---|
+| [`management`](../proof/govcloud/management/README.md) | management, security, dev | 39/39 |
+| [`member-baseline`](../proof/govcloud/member-baseline/README.md) | dev | 42/42 |
+| [`member-network`](../proof/govcloud/member-network/README.md) | dev | 27/27 |
+| [`member-auditors`](../proof/govcloud/member-auditors/README.md) | dev | 20/20 |
+| [`member-dataplane`](../proof/govcloud/member-dataplane/README.md) | dev | 17/17 |
+
+The four misses of 2026-12-06:
+
+- **Security Hub's NIST SP 800-53 standard** is `READY` with an AWS Config
+  recorder in the security account, and its control findings carry PASSED
+  or FAILED.
+- **Stale-account report.** The detector had findings this time and its
+  report reached the subscriber.
+- **Cross-account trust.** `trust-policy-auditor` in the management account
+  flagged a role that trusts an account outside the organization, with no
+  `sts:ExternalId`, as HIGH, and delivered the report. In the dev account,
+  which cannot list the organization's accounts, the report says that
+  check was not done.
+- **RDS auditor report.** The auditor flagged a deliberately weak database
+  for IAM authentication, its static password and optional TLS, reported
+  nothing on the hardened one, and its report reached the subscriber.
+
+New in this run:
+
+- **Web ACL.** Through a load balancer, cross-site scripting, a Log4j
+  lookup, SQL injection and PowerShell injection were each blocked by the
+  expected rule group, and a flood by the rate rule. `Authorization` and
+  `Cookie` values were redacted in the log.
+- **Containers.** ECR scanned a pushed operating-system image and refused a
+  different image under the same tag. A Fargate task ran that image in a
+  subnet with no internet path, and an ECS Exec session was recorded in the
+  encrypted log group.
+- **Weak TLS.** The detector read real ALB connection logs and NLB access
+  logs with no unparsed lines, and imported the P-256 handshakes into
+  Security Hub as HIGH. One of the detector's HIGH findings reached the
+  incident topic's subscriber.
+- **Patching.** The maintenance window installed 132 packages on a node
+  that was months behind, with none failed or missing, and wrote the
+  output to the encrypted bucket.
+- **Denials.** The developer boundary, the backup vault policy and the
+  boundary SCP's rule for tagged KMS keys each denied a real call, and the
+  exempt admin role was let through.
+
+What the run changed, both in `fips-vpc-endpoints` and both only visible in
+a VPC with no internet path:
+
+- **ECR.** Fargate could not pull its image. It calls
+  `ecr-fips.<region>.amazonaws.com`, as AWS SDKs in FIPS mode do, and the
+  `ecr-fips.api` endpoint's private DNS does not answer that name. The
+  module now adds a private hosted zone for it.
+- **KMS.** ECS Exec sessions timed out, because the agent in the task calls
+  the plain KMS hostname and the module created only `kms-fips`. The
+  GovCloud defaults now include `kms`.
+
+Other failures were in the proof code, not the modules: the task
+definition was created before IAM had propagated its role, and one probe
+check misread the standard's ARN.
+
+What this run did not show:
+
+- **The WAF IP reputation rule.** It fires only for addresses on AWS's
+  list, so it cannot be triggered on demand.
+- **The four Windows CVE rules.** They were read back as set to block. No
+  exploit for them was sent.
+- **`us-gov-east-1`.** Nothing was deployed there.
+- **The ECS Exec fix in the commercial partition.** The commercial defaults
+  still have no plain `kms` endpoint; the module README says how to add it.
+
+No SCP that existed before the run was changed. The stacks were destroyed
+the same day: every state is empty, a read-only sweep of the three accounts
+found no resource from the run except KMS keys in their 7-day deletion
+window, and the SCP layout matched the one before it.
+
 ## What the run could not do
 
 - **S3 account-level public access block.** The organization's own SCP
@@ -451,8 +540,8 @@ Things the run showed about deploying in GovCloud:
 ## Not covered
 
 Except where noted, this section is about the commercial runs; the
-[GovCloud run](#later-run-aws-govcloud) deployed all 25 modules and lists
-its own misses.
+[GovCloud runs](#later-run-aws-govcloud-gaps-closed) deployed all 25 modules
+and list what they did not show.
 
 - **Seven modules were not deployed:** `config-conformance-pack` (AWS
   Config is off in this organization by choice, and the

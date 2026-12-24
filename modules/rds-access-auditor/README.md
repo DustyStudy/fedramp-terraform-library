@@ -170,9 +170,9 @@ Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 `arn:aws-us-gov:` partition. Set `regions` to GovCloud regions, for example
 `["us-gov-west-1", "us-gov-east-1"]`. FIPS endpoints for STS, Organizations, SNS, RDS and IAM were
 checked for `us-gov-west-1`. GovCloud has no `ec2-fips` host; with FIPS on, the SDK sends EC2 calls to
-`ec2.<region>.amazonaws.com`. That was checked in the SDK endpoint rules
-only, not by a Lambda run.
-The module has not been deployed in GovCloud.
+`ec2.<region>.amazonaws.com`.
+Deployed and probed in a test GovCloud organization on 2026-12-06 and
+2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 

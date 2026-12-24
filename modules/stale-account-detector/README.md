@@ -74,7 +74,8 @@ Organizations, IAM, STS, CloudTrail, SNS and X-Ray. The Identity Center
 clients use the standard endpoint, which is the FIPS one in GovCloud. The
 GovCloud CloudTrail events (`UserAuthentication`, `Federate`,
 `GetRoleCredentials`) have the shape the Lambda parses.
-The module has not been deployed in GovCloud.
+Deployed and probed in a test GovCloud organization on 2026-12-06 and
+2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 

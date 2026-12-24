@@ -1,10 +1,10 @@
 # GovCloud live proof, dev account: the three detective modules that run in
 # a member account, plus the fixtures they should report:
 #
-#   rds-access-auditor            audits RDS in this account (the DB is in
-#                                 the member-network stack; none here)
-#   trust-policy-auditor          should flag the OIDC fixture role and is
-#                                 shown the cross-account fixture role
+#   rds-access-auditor            should flag member-network's weak DB and
+#                                 not its hardened one
+#   trust-policy-auditor          should flag the OIDC fixture role and not
+#                                 the role trusting an account inside the org
 #   secret-access-burst-detector  reads a single-region trail's log group;
 #                                 probe.py makes an actor role trip it
 #

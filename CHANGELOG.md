@@ -12,6 +12,18 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Fixed
+- `fips-vpc-endpoints`: with `ecr-fips.api`, a private hosted zone now sends
+  `ecr-fips.<region>.amazonaws.com` to the endpoint. AWS SDKs in FIPS mode
+  and Fargate in GovCloud call that name, the endpoint's private DNS does
+  not answer it, and in a VPC with no internet path image pulls failed.
+  Turn it off with `create_ecr_fips_private_zone = false` if the VPC already
+  has a zone for the name. The deployment role needs Route 53 permissions.
+- `fips-vpc-endpoints`: the GovCloud defaults include the plain `kms`
+  endpoint. ECS Exec sessions timed out without it. If the VPC already has a
+  `kms` endpoint with private DNS, remove it or set
+  `standard_endpoint_services` before applying.
+
 ### Security
 - `iam-access-control`: the developer boundary denies deleting,
   subscribing to, reconfiguring or retagging SNS topics tagged
@@ -46,6 +58,10 @@ FedRAMP expects.
   3 and later in `/proof/member/dataplane`.
 
 ### Added
+- GovCloud live proof of 2026-12-24: all 25 modules, 145 of 145 checks. New
+  `proof/govcloud/member-dataplane` stack for real web, container, TLS and
+  patching traffic; the four older stacks cover the gaps listed on
+  2026-12-06. See `docs/LIVE-PROOF.md`.
 - `scripts/check.sh` runs the fast checks that define done (`terraform fmt`,
   the terraform-docs README tables with `--output-check`, ruff and pytest),
   quiet on success. The required `Terraform Format & TFLint`,

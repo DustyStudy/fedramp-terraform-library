@@ -72,8 +72,8 @@ user registers a device.
   `arn:aws-us-gov:`.
 - No input changes are needed. ARNs come from `data.aws_partition`, and
   `cloudwatch.amazonaws.com` is the same service principal in GovCloud.
-- The plan calls only STS, so it does not prove the Logs, CloudWatch, SNS
-  or KMS endpoints. Alarm delivery in GovCloud is not yet proven.
+- Alarm delivery works in GovCloud: a synthetic root-usage event raised
+  the alarm and reached a subscriber (2026-12-06 and 2026-12-24).
 - The same placement rule applies: deploy in the management account in
   the trail's home region, after the org trail delivers to CloudWatch
   Logs there.

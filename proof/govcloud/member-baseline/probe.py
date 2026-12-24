@@ -13,7 +13,9 @@ conformance pack's rules once, and publish one test message to each SNS
 topic, then wait for it in the capture queue. GuardDuty and Security Hub are
 off in dev and EventBridge will not accept events with an aws.* source, so
 the rules' own delivery is shown through pattern match, target and key
-policy, not a live finding. One failed check never stops the others.
+policy here; member-dataplane shows a live finding arriving. Two roles that
+IAM allows to make no-op calls show the developer boundary and the backup
+protection denying them. One failed check never stops the others.
 Account IDs in the output are replaced with a placeholder.
 """
 
@@ -27,6 +29,7 @@ import uuid
 os.environ["AWS_USE_FIPS_ENDPOINT"] = "true"  # before any client is built
 
 import boto3  # noqa: E402
+from botocore.exceptions import ClientError  # noqa: E402
 
 if len(sys.argv) < 2:
     sys.exit(__doc__)
@@ -61,6 +64,24 @@ def attempt(fn):
         return fn()
     except Exception as exc:  # noqa: BLE001
         return f"{type(exc).__name__}: {exc}"
+
+
+def assumed(role_arn):
+    creds = client("sts").assume_role(RoleArn=role_arn, RoleSessionName="ftlgov-probe")["Credentials"]
+    return boto3.Session(
+        aws_access_key_id=creds["AccessKeyId"],
+        aws_secret_access_key=creds["SecretAccessKey"],
+        aws_session_token=creds["SessionToken"],
+        region_name=region,
+    )
+
+
+def outcome(fn):
+    try:
+        fn()
+        return "allowed"
+    except ClientError as exc:
+        return f"{exc.response['Error']['Code']}: {exc.response['Error'].get('Message', '')[:400]}"
 
 
 def rotating_cmk(key_id):
@@ -174,6 +195,33 @@ def backup_vault():
     return ok and not vault.get("Locked"), {"vault": name, "locked": vault.get("Locked"), **seen}
 
 
+def backup_protected():
+    # Both calls change nothing: the key's current policy, and a recovery
+    # point that does not exist.
+    name = cfg["backup_vault_arn"].split(":")[-1]
+    key = client("backup").describe_backup_vault(BackupVaultName=name)["EncryptionKeyArn"]
+    role = assumed(cfg["backup_probe_role_arn"])
+    policy = role.client("kms").get_key_policy(KeyId=key, PolicyName="default")["Policy"]
+    absent = f"arn:{cfg['partition']}:ec2:{region}::snapshot/snap-00000000000000000"
+
+    def put_policy(s):
+        return outcome(lambda: s.client("kms").put_key_policy(KeyId=key, PolicyName="default", Policy=policy))
+
+    def delete_point(s):
+        return outcome(lambda: s.client("backup").delete_recovery_point(BackupVaultName=name, RecoveryPointArn=absent))
+
+    seen = {
+        "other_role_put_key_policy": put_policy(role), "exempt_role_put_key_policy": put_policy(session),
+        "other_role_delete_recovery_point": delete_point(role), "exempt_role_delete_recovery_point": delete_point(session),
+    }
+    ok = (
+        all("AccessDenied" in seen[f"other_role_{c}"] and "resource-based policy" in seen[f"other_role_{c}"]
+            for c in ("put_key_policy", "delete_recovery_point"))
+        and seen["exempt_role_put_key_policy"] == "allowed" and "AccessDenied" not in seen["exempt_role_delete_recovery_point"]
+    )
+    return ok, seen
+
+
 def default_sg_closed():
     groups = client("ec2").describe_security_groups(Filters=[{"Name": "group-name", "Values": ["default"]}])["SecurityGroups"]
     seen = {g["VpcId"]: {"ingress": len(g["IpPermissions"]), "egress": len(g["IpPermissionsEgress"])} for g in groups}
@@ -187,6 +235,7 @@ check("account-baseline", "EBS encryption by default is on with the module CMK a
 check("account-baseline", "EBS CMK is customer managed with rotation on", cmk_check(lambda: cfg["ebs_kms_key_arn"]))
 check("account-baseline", "IAM password policy: length >= 15, reuse >= 24, no composition rules or expiry (800-63B-4)", password_policy)
 check("account-baseline", "Backup vault uses a rotating CMK and has no Vault Lock", backup_vault)
+check("account-baseline", "A role that is not exempt cannot change the backup key's policy or delete a recovery point; the exempt role can", backup_protected)
 check("account-baseline", "Default VPC's default security group has no rules", default_sg_closed)
 
 # --- iam-access-control -------------------------------------------------------
@@ -248,6 +297,25 @@ def boundary():
                 "arns_use_partition": partition_ok}
 
 
+def boundary_live():
+    # Each denied call would set what is already set.
+    role = assumed(cfg["boundary_probe_role_arn"])
+    sns, s3, topic = role.client("sns"), role.client("s3"), cfg["topics"]["root_usage"]
+    denied = {
+        "sns:TagResource": outcome(lambda: sns.tag_resource(ResourceArn=topic, Tags=[{"Key": "fedramp:security", "Value": "true"}])),
+        "sns:SetSubscriptionAttributes": outcome(lambda: sns.set_subscription_attributes(
+            SubscriptionArn=cfg["root_usage_subscription"], AttributeName="RawMessageDelivery", AttributeValue="false")),
+        "s3:PutBucketVersioning": outcome(lambda: s3.put_bucket_versioning(
+            Bucket=cfg["config_bucket"], VersioningConfiguration={"Status": "Enabled"})),
+    }
+    allowed = {
+        "sns:GetTopicAttributes": outcome(lambda: sns.get_topic_attributes(TopicArn=topic)),
+        "s3:GetBucketVersioning": outcome(lambda: s3.get_bucket_versioning(Bucket=cfg["config_bucket"])),
+    }
+    ok = all("permissions boundary" in v for v in denied.values()) and set(allowed.values()) == {"allowed"}
+    return ok, {"denied": denied, "allowed": allowed}
+
+
 def root_rule_matches():
     event = sample_event("aws.signin", "AWS API Call via CloudTrail", {
         "eventSource": "iam.amazonaws.com", "eventName": "ListUsers", "eventType": "AwsApiCall",
@@ -264,6 +332,7 @@ check("iam-access-control", "External-access analyzer is ACTIVE (ACCOUNT)", anal
 check("iam-access-control", "Unused-access analyzer opted out: output null, none named by the module", unused_analyzer_absent(cfg["unused_analyzer_name"]))
 check("iam-access-control", "require-mfa group: simulated s3 call is explicitDeny without MFA, not denied with MFA; MFA enrollment exempt", mfa_group)
 check("iam-access-control", "Developer boundary: simulated s3:PutBucketPolicy explicitDeny, own-account sqs allowed, partition-correct ARNs", boundary)
+check("iam-access-control", "A role carrying the developer boundary is denied retagging or muting an alert topic and changing a protected bucket", boundary_live)
 check("iam-access-control", "Root-usage rule is ENABLED and targets the alert topic", lambda: rule_targets_topic("root-account-usage", root_topic))
 check("iam-access-control", "Root-usage pattern matches a root API call and ignores AwsServiceEvent", root_rule_matches)
 check("iam-access-control", "Root-usage topic key is a rotating CMK", cmk_check(lambda: topic_key(root_topic)))
@@ -368,7 +437,7 @@ check("ecs-fargate-hardened", "ECS KMS key is a rotating CMK", cmk_check(ecs_key
 
 WAF_RULES = {
     "AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet",
-    "AWSManagedRulesSQLiRuleSet", "AWSManagedRulesAmazonIpReputationList", "RateLimitPerIp",
+    "AWSManagedRulesSQLiRuleSet", "AWSManagedRulesAmazonIpReputationList", "AWSManagedRulesWindowsRuleSet", "RateLimitPerIp",
 }
 
 
@@ -377,9 +446,12 @@ def waf_acl():
     acl = client("wafv2").get_web_acl(Name=name, Scope="REGIONAL", Id=cfg["waf_web_acl_id"])["WebACL"]
     rules = {r["Name"] for r in acl["Rules"]}
     rate = next((r["Statement"]["RateBasedStatement"]["Limit"] for r in acl["Rules"] if r["Name"] == "RateLimitPerIp"), None)
+    windows = next((r["Statement"]["ManagedRuleGroupStatement"] for r in acl["Rules"] if r["Name"] == "AWSManagedRulesWindowsRuleSet"), {})
+    blocked = sorted(o["Name"] for o in windows.get("RuleActionOverrides", []) if "Block" in o["ActionToUse"])
     seen = {"rules": sorted(rules), "default_action": list(acl["DefaultAction"]), "rate_limit": rate,
+            "windows_rule_set_version": windows.get("Version"), "windows_cve_rules_blocking": blocked,
             "visibility_metrics": acl["VisibilityConfig"]["CloudWatchMetricsEnabled"]}
-    return WAF_RULES <= rules and rate is not None, seen
+    return WAF_RULES <= rules and rate is not None and len(blocked) == 4, seen
 
 
 def waf_logging():
@@ -398,7 +470,7 @@ def waf_key():
     return client("logs").describe_log_groups(logGroupNamePrefix=group)["logGroups"][0]["kmsKeyId"]
 
 
-check("waf-hardened", "REGIONAL web ACL has the four managed rule groups and the rate rule", waf_acl)
+check("waf-hardened", "REGIONAL web ACL has the five managed rule groups, the four Windows CVE rules set to block, and the rate rule", waf_acl)
 check("waf-hardened", "Logging goes to a KMS-encrypted aws-waf-logs- group with auth and cookie redacted", waf_logging)
 check("waf-hardened", "WAF log KMS key is a rotating CMK", cmk_check(waf_key))
 

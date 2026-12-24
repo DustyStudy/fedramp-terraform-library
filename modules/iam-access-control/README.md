@@ -124,7 +124,7 @@ module "iam_access_control" {
 - Cost: the unused-access analyzer is billed per IAM role and user analyzed
   per month; set `enable_unused_access_analyzer = false` to skip it. On an
   existing deployment that destroys the live analyzer and its findings.
-- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

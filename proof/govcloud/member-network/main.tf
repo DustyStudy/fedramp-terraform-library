@@ -9,12 +9,12 @@
 #   eks-hardened: control plane only, private endpoint, no node groups.
 #   rds-postgres-hardened: smallest orderable class, Multi-AZ (fixed in the
 #     module), in the database subnets.
+#   ftlgov-weak: a private, empty PostgreSQL instance with the settings
+#     member-auditors' rds-access-auditor should report.
 #   ftlgov-net-probe: a stdlib Lambda in one app subnet that probe.py invokes
 #     to test the database path from inside the VPC (and make flow records).
 #
-# The cost_guard SCP (denies VPC endpoints, NAT, load balancers) must be
-# detached from the dev OU before apply and reattached after destroy. See
-# README.md for apply, probe and teardown.
+# See README.md for apply, probe and teardown.
 
 terraform {
   required_version = ">= 1.12"
@@ -27,6 +27,10 @@ terraform {
     archive = {
       source  = "hashicorp/archive"
       version = ">= 2.4, < 3.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.6, < 4.0"
     }
   }
 }
@@ -113,6 +117,68 @@ module "rds" {
   vpc_cidr           = local.vpc_cidr
   private_subnet_ids = module.vpc.database_subnet_ids
   log_retention_days = 1
+}
+
+# --- Weak database for member-auditors ----------------------------------------
+# Private, encrypted and unreachable (no ingress), but with a static master
+# password, no IAM authentication and TLS optional: the three settings
+# rds-access-auditor reports. Never copy this into a real stack.
+
+resource "random_password" "weak_db" {
+  length  = 24
+  special = false
+}
+
+resource "aws_db_parameter_group" "weak" {
+  name        = "${local.name}-weak-pg"
+  family      = "postgres16"
+  description = "Proof fixture: TLS not enforced"
+
+  parameter {
+    name  = "rds.force_ssl"
+    value = "0"
+  }
+}
+
+resource "aws_security_group" "weak_db" {
+  name        = "${local.name}-weak-db"
+  description = "Proof fixture: no ingress, no egress"
+  vpc_id      = module.vpc.vpc_id
+  ingress     = []
+  egress      = []
+}
+
+resource "aws_db_subnet_group" "weak" {
+  name       = "${local.name}-weak"
+  subnet_ids = module.vpc.database_subnet_ids
+}
+
+resource "aws_db_instance" "weak" {
+  #checkov:skip=CKV_AWS_161: Fixture. IAM authentication is off so the auditor has something to find.
+  #checkov:skip=CKV_AWS_157: Fixture. Single-AZ, lives for one proof run.
+  #checkov:skip=CKV_AWS_118: Fixture. Lives for one proof run.
+  #checkov:skip=CKV_AWS_129: Fixture. Lives for one proof run.
+  #checkov:skip=CKV_AWS_293: Fixture. Must be destroyable without manual steps.
+  #checkov:skip=CKV_AWS_353: Fixture. Lives for one proof run.
+  #checkov:skip=CKV_AWS_354: Fixture. Lives for one proof run.
+  #checkov:skip=CKV_AWS_226: Fixture. Lives for one proof run.
+  #checkov:skip=CKV2_AWS_30: Fixture. Lives for one proof run.
+  #checkov:skip=CKV2_AWS_60: Fixture. Lives for one proof run.
+  #checkov:skip=CKV2_AWS_69: Fixture. TLS is optional so the auditor has something to find.
+  identifier              = "${local.name}-weak"
+  engine                  = "postgres"
+  engine_version          = "16"
+  instance_class          = var.rds_instance_class
+  allocated_storage       = 20
+  storage_encrypted       = true
+  publicly_accessible     = false
+  backup_retention_period = 0
+  db_subnet_group_name    = aws_db_subnet_group.weak.name
+  parameter_group_name    = aws_db_parameter_group.weak.name
+  username                = "dbadmin"
+  password                = random_password.weak_db.result
+  skip_final_snapshot     = true
+  vpc_security_group_ids  = [aws_security_group.weak_db.id]
 }
 
 # --- Network probe Lambda -----------------------------------------------------

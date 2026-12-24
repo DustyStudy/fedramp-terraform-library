@@ -49,8 +49,8 @@ variable "standard_endpoint_services" {
   description = <<-EOT
     Ordinary (non -fips) interface endpoints. null picks a default by
     partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api,
-    ecr.dkr, logs and monitoring everywhere, plus ec2 and sts in GovCloud
-    (aws-us-gov). These endpoints answer the standard service hostnames.
+    ecr.dkr, logs and monitoring everywhere, plus ec2, kms and sts in
+    GovCloud (aws-us-gov). These endpoints answer the standard service hostnames.
     Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips,
     ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS
     hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the
@@ -60,4 +60,10 @@ variable "standard_endpoint_services" {
   EOT
   type        = list(string)
   default     = null
+}
+
+variable "create_ecr_fips_private_zone" {
+  description = "Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when that endpoint is created. Set to false if the VPC already has a zone for this name."
+  type        = bool
+  default     = true
 }

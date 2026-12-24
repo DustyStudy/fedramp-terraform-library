@@ -69,6 +69,11 @@ run "fips_service_names" {
     condition     = aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway" && aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-east-1.s3"
     error_message = "S3 must use a gateway endpoint in the current region."
   }
+
+  assert {
+    condition     = length(aws_route53_zone.ecr_fips) == 0
+    error_message = "Without the ecr-fips.api endpoint there must be no zone: an empty one would break the hostname."
+  }
 }
 
 run "security_group_is_tls_from_vpc_only" {
@@ -109,7 +114,8 @@ run "govcloud_defaults" {
   override_data {
     target = data.aws_partition.current
     values = {
-      partition = "aws-us-gov"
+      partition  = "aws-us-gov"
+      dns_suffix = "amazonaws.com"
     }
   }
 
@@ -129,14 +135,38 @@ run "govcloud_defaults" {
 
   assert {
     condition = toset([for e in aws_vpc_endpoint.standard_services : e.service_name]) == toset([
-      for svc in ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring", "ec2", "sts"] : "com.amazonaws.us-gov-west-1.${svc}"
+      for svc in ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring", "ec2", "kms", "sts"] : "com.amazonaws.us-gov-west-1.${svc}"
     ])
-    error_message = "GovCloud defaults must add plain ec2 and sts endpoints and keep the standard endpoints for non-FIPS clients."
+    error_message = "GovCloud defaults must add plain ec2, kms and sts endpoints and keep the standard endpoints for non-FIPS clients."
   }
 
   assert {
     condition     = aws_vpc_endpoint.s3.service_name == "com.amazonaws.us-gov-west-1.s3"
     error_message = "S3 must use a gateway endpoint in the GovCloud region."
+  }
+
+  assert {
+    condition     = one(aws_route53_zone.ecr_fips[*].name) == "ecr-fips.us-gov-west-1.amazonaws.com" && one(aws_route53_zone.ecr_fips[0].vpc).vpc_id == "vpc-0aaaaaaaaaaaaaaa1"
+    error_message = "The ECR FIPS hostname that SDKs and Fargate call must resolve inside the VPC (SC-7)."
+  }
+
+  assert {
+    condition     = length(aws_route53_record.ecr_fips) == 1
+    error_message = "The ECR FIPS zone must have a record for the endpoint."
+  }
+}
+
+run "ecr_fips_zone_can_be_turned_off" {
+  command = plan
+
+  variables {
+    fips_endpoint_services       = ["ecr-fips.api"]
+    create_ecr_fips_private_zone = false
+  }
+
+  assert {
+    condition     = length(aws_route53_zone.ecr_fips) == 0 && length(aws_route53_record.ecr_fips) == 0
+    error_message = "create_ecr_fips_private_zone = false must create no zone."
   }
 }
 

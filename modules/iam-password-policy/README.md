@@ -48,7 +48,7 @@ module "iam_password_policy" {
   admin and deploy principals can create IAM users or console passwords.
   The policy then covers just those users (for example break-glass), and it
   remains the IA-5(1) evidence. Keep it applied.
-- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

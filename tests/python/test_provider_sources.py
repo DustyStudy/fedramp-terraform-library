@@ -21,8 +21,10 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 ALLOWED_PROVIDERS = {
     "registry.terraform.io/hashicorp/aws",
     "registry.terraform.io/hashicorp/archive",
-    # proof/member only: generates the weak fixture database's password.
+    # proof/ only: generates the weak fixture databases' passwords.
     "registry.terraform.io/hashicorp/random",
+    # proof/govcloud/member-dataplane only: the load balancers' self-signed certificate.
+    "registry.terraform.io/hashicorp/tls",
 }
 
 _SOURCE = re.compile(r'\bsource\s*=\s*"([^"]+)"')

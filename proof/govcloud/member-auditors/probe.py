@@ -204,9 +204,24 @@ bodies = {}
 def rds_invoke():
     body = invoke(cfg["rds_lambda"])
     bodies["rds"] = body
-    seen = {"counts": body["counts"], "accounts_scanned": body["accounts_scanned"], "errors": body["errors"], "findings": body["findings"][:10],
-            "note": "the DB is in the member-network stack; with it destroyed only IAM-side findings can appear"}
+    seen = {"counts": body["counts"], "accounts_scanned": body["accounts_scanned"], "errors": body["errors"], "findings": body["findings"][:10]}
     return body["accounts_scanned"] >= 1 and not body["errors"], seen
+
+
+def rds_checks_on(db):
+    return sorted({f["check"] for f in bodies["rds"]["findings"] if f["resource"].endswith(f":db:{db}")})
+
+
+def rds_flags_weak():
+    seen = rds_checks_on(cfg["weak_db"])
+    return seen == ["iam-auth", "master-credentials", "transport"], {"checks_reported": seen}
+
+
+def rds_clears_hardened():
+    # It must exist, or "no findings" would prove nothing.
+    status = client("rds").describe_db_instances(DBInstanceIdentifier=cfg["hardened_db"])["DBInstances"][0]["DBInstanceStatus"]
+    seen = rds_checks_on(cfg["hardened_db"])
+    return status == "available" and not seen, {"status": status, "checks_reported": seen}
 
 
 def tpa_invoke():
@@ -223,15 +238,20 @@ def tpa_flags(role_key, check_name):
     return fn
 
 
+def tpa_ignores_in_org():
+    hits = [f for f in bodies["tpa"]["findings"] if f["resource"] == cfg["tpa_cross_account_role"]]
+    return not hits, hits or "no finding for this role"
+
+
 check("rds-access-auditor", "Deployed Lambda audits RDS and IAM in dev without errors", rds_invoke)
+check("rds-access-auditor", "The weak database is reported for its static password, missing IAM auth and optional TLS", rds_flags_weak)
+check("rds-access-auditor", "The rds-postgres-hardened database is not reported", rds_clears_hardened)
 check("trust-policy-auditor", "Deployed Lambda audits dev's trust policies", tpa_invoke)
 check("trust-policy-auditor", "OIDC fixture role is reported (oidc-trust, no aud/sub)", tpa_flags("tpa_oidc_role", "oidc-trust"))
-# Expected to fail from dev: the auditor reports outside-the-org trust only
-# when it can list the organization's accounts, which dev cannot
-# (organizations:ListAccounts is AccessDenied), and the fixture account is in
-# the organization anyway. Kept so the run records the gap.
-check("trust-policy-auditor", "Cross-account fixture role is reported (cross-account-trust, no ExternalId)",
-      tpa_flags("tpa_cross_account_role", "cross-account-trust"))
+# Dev cannot list the organization's accounts, so the auditor turns its
+# outside-the-org check off and has to say so (checked in the report below).
+# The management stack proves the check itself.
+check("trust-policy-auditor", "A role trusting an account inside the organization is not reported", tpa_ignores_in_org)
 
 
 def burst_detects():
@@ -247,10 +267,8 @@ def burst_detects():
 
 check("secret-access-burst-detector", "Deployed Lambda reports a finding after the actor's denied burst and secret reads (the capture-queue check below confirms it names the actor)", burst_detects)
 
-# 2. Read what each topic delivered. The RDS auditor sends only when it has
-#    findings or errors.
-rds_body = bodies.get("rds", {})
-expected = {"tpa", "burst"} | ({"rds"} if rds_body.get("findings") or rds_body.get("errors") else set())
+# 2. Read what each topic delivered.
+expected = set(cfg["topics"])
 by_arn = {arn: name for name, arn in cfg["topics"].items()}
 arrived = {}
 deadline = time.time() + 300
@@ -279,16 +297,11 @@ def delivered(topic, needles):
 
 
 check("trust-policy-auditor", "Report naming the OIDC fixture reached the capture queue", delivered("tpa", [cfg["tpa_oidc_role"]]))
+check("trust-policy-auditor", "The report says the outside-the-organization check was off, because dev cannot list the organization",
+      delivered("tpa", ["trust in accounts outside the organization was not checked"]))
 check("secret-access-burst-detector", "Finding naming the actor and the secret reached the capture queue",
       delivered("burst", ["ftlgov-burst-actor", "GetSecretValue"]))
-if "rds" in expected:
-    # The subject always says "RDS", so look for a finding's resource (or the
-    # not-scanned section when there are only errors) in the message body.
-    rds_needle = rds_body["findings"][0]["resource"] if rds_body.get("findings") else "Not scanned"
-    check("rds-access-auditor", "Report listing the Lambda's findings reached the capture queue", delivered("rds", [rds_needle]))
-else:
-    results.append({"module": "rds-access-auditor", "check": "Report reached the capture queue", "passed": None,
-                    "observed": "not expected: no findings or errors, so the Lambda sent nothing; apply the member-network stack's DB for a finding"})
+check("rds-access-auditor", "Report naming the weak database reached the capture queue", delivered("rds", [f":db:{cfg['weak_db']}"]))
 
 # --- output -------------------------------------------------------------------
 

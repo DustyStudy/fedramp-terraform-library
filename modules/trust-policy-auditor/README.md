@@ -278,7 +278,8 @@ Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 checked for `us-gov-west-1`. With FIPS on, IAM resolves to `iam.us-gov.amazonaws.com`, Lambda to
 `lambda-fips.us-gov-west-1.amazonaws.com`, and the others to their regional
 `us-gov-west-1` hosts, which are the FIPS endpoints in that partition.
-The module has not been deployed in GovCloud.
+Deployed and probed in a test GovCloud organization on 2026-12-06 and
+2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 
