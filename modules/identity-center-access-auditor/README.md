@@ -108,7 +108,9 @@ account (or the delegated administrator) in the region where Identity
 Center runs; in the test org that is `us-gov-west-1`. Read-only calls with
 FIPS on resolved to `sso.us-gov-west-1`, `identitystore.us-gov-west-1`,
 `iam.us-gov`, `organizations.us-gov-west-1` and `sns.us-gov-west-1`
-(all `.amazonaws.com`). The module has not been deployed in GovCloud.
+(all `.amazonaws.com`).
+Deployed and probed in a test GovCloud organization on 2026-12-06 and
+2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 

@@ -46,9 +46,9 @@ resource "aws_iam_role_policy" "burst_actor" {
 # --- trust-policy-auditor --------------------------------------------------------
 # Neither role has a permission policy: only their trust policies matter.
 
-# Trusts another account with no sts:ExternalId condition. The auditor reports
-# this only for accounts outside the organization, and only when it can list
-# the organization's accounts (see README.md).
+# Trusts another account in the same organization with no sts:ExternalId
+# condition, which the auditor should not report. The outside-the-organization
+# case is proven in the management stack (see README.md).
 resource "aws_iam_role" "tpa_cross_account" {
   name = "${local.name}-tpa-cross-account"
 

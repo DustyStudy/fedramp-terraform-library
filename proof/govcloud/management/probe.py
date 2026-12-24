@@ -11,10 +11,10 @@ PROBE_DEV_PROFILE. Every client uses FIPS endpoints.
 
 Read-back checks ask AWS what was created. Behavior checks write one
 synthetic root-usage event to the proof trail's log group, create GuardDuty
-sample findings, invoke the three Lambdas, make two calls the NonProd SCPs
-must deny (a DryRun and a delete of a rule that does not exist), then wait
-for each SNS topic to deliver to its capture queue. One failed check never
-stops the others. Account IDs in the output are replaced with placeholders.
+sample findings, invoke the four Lambdas, make three calls the NonProd SCPs
+must deny (a DryRun, a delete of a rule that does not exist and an untag of a
+tag that does not exist), then wait for each SNS topic to deliver to its
+capture queue. One failed check never stops the others. Account IDs in the output are replaced with placeholders.
 """
 
 import argparse
@@ -240,7 +240,7 @@ def boundary_policy():
     targets = policy_targets(cfg["boundary_scp"])
     exempt_ok = all(
         sorted(sids[s]["Condition"]["ArnNotLike"]["aws:PrincipalArn"]) == sorted(cfg["exempt_principal_arns"])
-        for s in ("DenyDisablingSecurityServices", "DenyModifyingAccountBaseline", "DenyMfaRemovalWithoutMfa")
+        for s in ("DenyDisablingSecurityServices", "DenySecurityKeyPolicyChanges", "DenyModifyingAccountBaseline", "DenyMfaRemovalWithoutMfa")
     )
     regions = sids["DenyUnapprovedRegions"]["Condition"]["StringNotEquals"]["aws:RequestedRegion"]
     seen = {"statements": sorted(sids), "targets": targets, "exemptions_match": exempt_ok, "approved_regions": regions}
@@ -309,13 +309,33 @@ def securityhub_config():
     org = sh.describe_organization_configuration()
     seen = {
         "hub": hub["HubArn"].split(":")[2],
-        "standards": {s["StandardsArn"].split("/standards/")[-1]: s["StandardsStatus"] for s in standards},
+        "standards": {s["StandardsArn"].split(":standards/")[-1]: s["StandardsStatus"] for s in standards},
         "AutoEnable": org.get("AutoEnable"),
         "AutoEnableStandards": org.get("AutoEnableStandards"),
         "ConfigurationType": org.get("OrganizationConfiguration", {}).get("ConfigurationType"),
     }
-    ok = list(seen["standards"]) == ["nist-800-53/v/5.0.0"] and seen["standards"]["nist-800-53/v/5.0.0"] in ("READY", "PENDING") and seen["ConfigurationType"] == "LOCAL" and seen["AutoEnableStandards"] == "NONE"
+    ok = seen["standards"] == {"nist-800-53/v/5.0.0": "READY"} and seen["ConfigurationType"] == "LOCAL" and seen["AutoEnableStandards"] == "NONE"
     return ok, seen
+
+
+def security_recorder():
+    status = client("config", "security").describe_configuration_recorder_status(ConfigurationRecorderNames=[cfg["config_recorder"]])["ConfigurationRecordersStatus"][0]
+    seen = {"recording": status["recording"], "last_status": status.get("lastStatus")}
+    return seen["recording"] and seen["last_status"] == "SUCCESS", seen
+
+
+def nist_controls_evaluated():
+    # Security Hub starts a new standard's checks within about two hours.
+    page = client("securityhub", "security").get_findings(
+        Filters={
+            "ProductName": [{"Value": "Security Hub", "Comparison": "EQUALS"}],
+            "ComplianceAssociatedStandardsId": [{"Value": "standards/nist-800-53/v/5.0.0", "Comparison": "EQUALS"}],
+        },
+        MaxResults=100,
+    )["Findings"]
+    statuses = [f.get("Compliance", {}).get("Status") for f in page]
+    seen = {"control_findings_first_page": len(page), "statuses": {str(s): statuses.count(s) for s in set(statuses)}}
+    return "PASSED" in statuses or "FAILED" in statuses, seen
 
 
 def password_policy():
@@ -328,7 +348,9 @@ check("guardduty-org", "Security account is the GuardDuty delegated administrato
 check("guardduty-org", "Detector is on with every paid protection off, and members are not auto-enabled", guardduty_detector)
 check("guardduty-org", "Medium+ findings route to a topic encrypted with a rotating customer managed key", guardduty_route)
 check("security-hub-org", "Security account is the Security Hub delegated administrator", securityhub_admin)
-check("security-hub-org", "Security Hub is on with NIST SP 800-53 Rev5 only and LOCAL configuration", securityhub_config)
+check("security-hub-org", "Security Hub is on with NIST SP 800-53 Rev5 only, READY, and LOCAL configuration", securityhub_config)
+check("security-hub-org", "NIST SP 800-53 controls are evaluated: control findings carry PASSED or FAILED", nist_controls_evaluated)
+check("config-conformance-pack", "In security, the recorder behind Security Hub is recording without errors", security_recorder)
 check("iam-password-policy", "Security account password policy follows NIST SP 800-63B-4", password_policy)
 
 # --- behavior -----------------------------------------------------------------
@@ -412,6 +434,21 @@ def stale_invoke():
     return body["accounts_scanned"] >= 2 and not body["errors"] and not any("member_role_name" in n for n in body["not_checked"]), seen
 
 
+def tpa_invoke():
+    body = invoke(cfg["tpa_lambda"])
+    lambda_bodies["tpa"] = body
+    return body["accounts_scanned"] >= 1 and not body["errors"], {"counts": body["counts"], "accounts_scanned": body["accounts_scanned"], "errors": body["errors"]}
+
+
+def tpa_outside_org():
+    hits = [f for f in lambda_bodies["tpa"]["findings"] if f["resource"] == cfg["tpa_outside_org_role"] and f["check"] == "cross-account-trust"]
+    # Severity and reason only: the detail names the outside account.
+    seen = [{"severity": f["severity"], "no_external_id": "no sts:ExternalId" in f["detail"]} for f in hits]
+    return any(s["severity"] == "HIGH" and s["no_external_id"] for s in seen), seen or "no finding for this role"
+
+
+check("trust-policy-auditor", "Deployed Lambda audits management's trust policies without errors", tpa_invoke)
+check("trust-policy-auditor", "A role trusting an account outside the organization with no ExternalId is reported (cross-account-trust, HIGH)", tpa_outside_org)
 check("weak-tls-traffic-detector", "Deployed Lambda queries the trail's log group in GovCloud and returns grades", tls_invoke)
 check("weak-tls-traffic-detector", "At least one CloudTrail TLS observation was graded", tls_graded)
 check("weak-tls-traffic-detector", "FAIL and WARN observations are imported into Security Hub", tls_findings)
@@ -419,7 +456,7 @@ check("identity-center-access-auditor", "Deployed Lambda audits every permission
 check("stale-account-detector", "Deployed Lambda reads IAM in management and, through the member role, in dev", stale_invoke)
 
 # 3. The NonProd SCPs deny a role they do not exempt and allow the exempt
-#    AccountAdmin role. Neither call changes anything.
+#    AccountAdmin role. None of the calls changes anything.
 
 
 def probe_role_session():
@@ -468,6 +505,22 @@ def boundary_exempts():
     return seen["code"] == "NoSuchConfigRuleException", {"dev_account_admin": seen}
 
 
+def untag_absent(session):
+    return error_of(lambda: session.client("kms").untag_resource(KeyId=cfg["scp_probe_key_arn"], TagKeys=["ftlproof-absent-tag"]))
+
+
+def key_tag_denies():
+    seen = untag_absent(probe_role_session())
+    return scp_denied(seen), {"non_exempt_role": seen}
+
+
+def key_tag_exempts():
+    seen = untag_absent(sessions["dev"])
+    return seen["code"] == "none", {"dev_account_admin": seen}
+
+
+check("org-scp-boundary", "In dev, a non-exempt role is denied kms:UntagResource on a key tagged fedramp:security=true", key_tag_denies)
+check("org-scp-boundary", "In dev, the exempt AccountAdmin role may make the same call", key_tag_exempts)
 check("org-governance", "In dev, a non-exempt role is denied ec2:CreateInternetGateway (DryRun)", governance_denies)
 check("org-governance", "In dev, the exempt AccountAdmin role is not denied (DryRunOperation)", governance_exempts)
 check("org-scp-boundary", "In dev, a non-exempt role is denied config:DeleteConfigRule", boundary_denies)
@@ -530,6 +583,7 @@ def stale_delivered():
 
 
 check("stale-account-detector", "The report is published to the detector's KMS-encrypted topic", stale_delivered)
+check("trust-policy-auditor", "The report naming the outside-the-organization role reaches the capture queue", delivered("management", "tpa", "ftlproof-tpa-outside-org"))
 check("guardduty-org", "A high-severity sample finding is routed to the KMS-encrypted findings topic", delivered("security", "guardduty", "CryptoCurrency:EC2/BitcoinTool.B!DNS"))
 
 report = {

@@ -7,9 +7,14 @@ Deploys four modules into the dev account of the TEST GovCloud org
 | Module | What this stack sets |
 |---|---|
 | `network-perimeter-vpc` | 2 AZs, no internet gateway, no NAT, no public subnets, flow logs (1-day retention), DNS Firewall on with mutation protection off |
-| `fips-vpc-endpoints` | Module GovCloud defaults (4 `-fips` + 10 standard interface endpoints, S3 gateway) in ONE subnet |
+| `fips-vpc-endpoints` | Module GovCloud defaults (4 `-fips` + 11 standard interface endpoints, S3 gateway, ECR FIPS private zone) in ONE subnet |
 | `eks-hardened` | Control plane only, private endpoint, no node groups, 1-day log retention |
 | `rds-postgres-hardened` | `db.t4g.micro` (smallest class orderable for PostgreSQL 16.13 with gp3, Multi-AZ, PI and IAM auth, checked 2026-12-06), 20 GB, 1-day log retention |
+
+The stack also creates `ftlgov-weak`, a deliberately weak PostgreSQL
+database for `rds-access-auditor` to flag in `../member-auditors`: static
+password, no IAM authentication, TLS optional. Its security group has no
+rules, so nothing can connect. Never copy it.
 
 These modules own no SNS topics, so there is no capture queue.
 
@@ -25,8 +30,8 @@ the flow-log check ACCEPT and REJECT records in an otherwise idle VPC.
 
 ## Before apply
 
-1. Detach the `cost_guard` SCP from the dev OU (it denies VPC endpoints).
-   Reattach it after destroy.
+1. The dev OU must allow VPC endpoints. In the test organization the
+   Workloads OU's cost guard does.
 2. Use the `govcloud-dev-admin` profile (the AccountAdmin SSO role every org
    SCP exempts).
 3. `cp terraform.tfvars.example terraform.tfvars` and set `dev_account_id`.
@@ -36,7 +41,7 @@ the flow-log check ACCEPT and REJECT records in an otherwise idle VPC.
 ```sh
 export TF_PLUGIN_CACHE_DIR=...   # optional
 terraform init
-terraform plan -out=proof.tfplan   # expect: Plan: 59 to add, 0 to change, 0 to destroy.
+terraform plan -out=proof.tfplan   # expect: Plan: 67 to add, 0 to change, 0 to destroy.
 terraform apply proof.tfplan       # about 25-35 min (EKS and Multi-AZ RDS)
 
 # Wait ~10 min after apply so flow-log records arrive.
@@ -61,8 +66,7 @@ python probe.py probe-inputs.json --dev-profile govcloud-dev-admin > govcloud-me
    aws rds delete-db-snapshot --db-snapshot-identifier ftlgov-postgres-final-snapshot \
      --region us-gov-west-1 --profile govcloud-dev-admin
    ```
-4. Reattach `cost_guard` to the dev OU.
-5. Left behind on purpose: three CMKs pending deletion for 7 days
+4. Left behind on purpose: three CMKs pending deletion for 7 days
    (`kms_key_deletion_window_in_days = 7`; no charge while pending), the
    `AWSServiceRoleForAmazonEKS` and RDS service-linked roles (free), and the
    account-wide `RDSOSMetrics` log group that RDS Enhanced Monitoring
@@ -81,10 +85,11 @@ and delete the group if it is back, or the next apply fails with
 
 ## Cost
 
-About $0.35/hour while up (GovCloud rates assumed close to commercial, not
+About $0.40/hour while up (GovCloud rates assumed close to commercial, not
 checked against the price list):
 
-- 14 interface endpoints x 1 AZ: ~$0.17/h
+- 15 interface endpoints x 1 AZ: ~$0.18/h
+- The weak `db.t4g.micro`, single AZ: ~$0.02/h
 - EKS control plane: $0.10/h
 - RDS `db.t4g.micro` Multi-AZ + 20 GB gp3: ~$0.05/h; Performance Insights
   retention is fixed at 731 days (paid tier) in the module
@@ -111,7 +116,8 @@ Destroy promptly: left up, this stack costs about $250/month.
   `DnsEntries` (the `vpce-*` names do not count), in the one subnet with the
   module SG; S3 gateway available; SG has only tcp 443 from exactly the VPC
   CIDR and no egress. Resolving those names inside the VPC is not testable
-  from outside, so the private DNS entry stands in for it.
+  from outside, so the private DNS entry stands in for it here;
+  `../member-dataplane` runs a Fargate task that depends on them.
 - eks-hardened: endpoint private only; the API hostname resolves only to
   private addresses from outside; secrets encrypted with a rotating CMK; all
   5 log types on; log group on a rotating CMK; API access mode and STANDARD

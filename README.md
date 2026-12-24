@@ -29,12 +29,13 @@ Choose a [deployment track](#why-three-separate-tracks), [find a control impleme
   [live proof](docs/LIVE-PROOF.md). Earlier, a read-only
   `trust-policy-auditor` run there found a GitHub OIDC deploy role that
   any branch could assume.
-- **GovCloud:** on 2026-12-06 all 25 modules were deployed to a test AWS
-  GovCloud (US) organization (`us-gov-west-1`, FIPS endpoints) and probed:
-  112 of 116 checks passed, and the
-  [4 misses](docs/LIVE-PROOF.md#later-run-aws-govcloud) are not module
-  defects. What that run and a plan of every module broke is fixed; see
-  the [changelog](CHANGELOG.md).
+- **GovCloud:** on 2026-12-24 all 25 modules were deployed to a test AWS
+  GovCloud (US) organization (`us-gov-west-1`, FIPS endpoints) and
+  [all 145 checks passed](docs/LIVE-PROOF.md#later-run-aws-govcloud-gaps-closed),
+  including blocked web attacks, a Fargate task with a logged ECS Exec
+  session, Security Hub's NIST standard and patching a real server. The run
+  found two bugs in `fips-vpc-endpoints`, both fixed; see the
+  [changelog](CHANGELOG.md).
 
 ## ⚠️ Disclaimer
 

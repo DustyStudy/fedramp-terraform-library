@@ -6,9 +6,9 @@ hours, proves each control works with `probe.py`, then tears it all down.
 
 | Account | Profile (default) | What this stack puts there |
 |---|---|---|
-| management | `govcloud-mgmt-admin` | second org trail `ftlproof-org-trail` (CloudWatch Logs, 1-day retention, SNS), logging-monitoring, weak-tls-traffic-detector (schedule off), identity-center-access-auditor, stale-account-detector, Security Hub (no standards, for the TLS detector's findings), the GuardDuty and Security Hub delegated-admin designations, org-governance and org-scp-boundary SCPs attached to the NonProd OU only, a capture SQS queue |
-| security | `govcloud-security-admin` | guardduty-org (foundational only, every paid feature `DISABLED`, members `NONE`), security-hub-org (NIST SP 800-53 Rev5 only, `LOCAL`), iam-password-policy, a capture SQS queue |
-| dev | `govcloud-dev-admin` | `ftlproof-scp-probe`, a role the two NonProd SCPs do not exempt |
+| management | `govcloud-mgmt-admin` | second org trail `ftlproof-org-trail` (CloudWatch Logs, 1-day retention, SNS), logging-monitoring, weak-tls-traffic-detector (schedule off), identity-center-access-auditor, stale-account-detector, trust-policy-auditor and a role for it to flag (`ftlproof-tpa-outside-org`, which trusts an AWS-owned account outside the organization, with no ExternalId and an explicit deny on everything), Security Hub (no standards, for the TLS detector's findings), the GuardDuty and Security Hub delegated-admin designations, org-governance and org-scp-boundary SCPs attached to the NonProd OU only, a capture SQS queue |
+| security | `govcloud-security-admin` | guardduty-org (foundational only, every paid feature `DISABLED`, members `NONE`), config-conformance-pack with no pack (the AWS Config recorder the NIST standard needs), security-hub-org (NIST SP 800-53 Rev5 only, `LOCAL`), iam-password-policy, a capture SQS queue |
+| dev | `govcloud-dev-admin` | `ftlproof-scp-probe`, a role the two NonProd SCPs do not exempt, and a KMS key tagged `fedramp:security = "true"` |
 
 Real values go in `terraform.tfvars` (gitignored); copy
 `terraform.tfvars.example`. State is local. Never commit state, plans,
@@ -29,17 +29,16 @@ Real values go in `terraform.tfvars` (gitignored); copy
   S3/SQS/DynamoDB calls).
 - The `ftlproof-scp-probe` role can be assumed only from the management
   AccountAdmin role, and may call only `ec2:CreateInternetGateway` (probe
-  uses `DryRun`) and `config:DeleteConfigRule` on dev config rules (probe
-  names a rule that does not exist). No root SCP denies either call, so an
+  uses `DryRun`), `config:DeleteConfigRule` on dev config rules (probe
+  names a rule that does not exist) and `kms:UntagResource` on the tagged
+  key. No root SCP denies these calls, so an
   SCP `AccessDenied` can only come from this stack's two SCPs. The probe
   counts a denial only if the error message says "service control policy",
   so an IAM or session failure cannot pass the check.
 
 ## Apply
 
-Run from this directory as the AccountAdmin SSO roles. The cost_guard SCP
-does not affect this stack (no VPC endpoints, NAT or load balancers), but
-the member stacks need it detached from the dev OU.
+Run from this directory as the AccountAdmin SSO roles.
 
 ```sh
 export TF_PLUGIN_CACHE_DIR=<scratch>/tfcache
@@ -113,7 +112,9 @@ python probe.py probe-inputs.json \
 ```
 
 Takes up to about 17 minutes (60 s queue purge, then up to 15 minutes
-waiting for SNS deliveries). Exit code 0 only if every check passed. Account
+waiting for SNS deliveries). Security Hub can take about two hours to
+evaluate a new standard, so the NIST checks may need a later run. Before a
+rerun, wait 15 minutes and until `cis-root-account-usage` is back to `OK`. Exit code 0 only if every check passed. Account
 and org IDs in the output are replaced with placeholders. One failed check
 never stops the others; each result has `passed` and `observed` evidence.
 
@@ -124,10 +125,12 @@ never stops the others; each result has `passed` and `observed` evidence.
 | weak-tls-traffic-detector | Lambda traced, reads the trail's log group, KMS log group, schedule `DISABLED`; topic CMK; invoked: returns grades from GovCloud CloudTrail, at least one observation graded, FAIL/WARN imported into Security Hub |
 | identity-center-access-auditor | invoked: audits every permission set; when it has findings, the report arrives on its topic |
 | stale-account-detector | invoked: scans management and, through the member role, dev with no errors; the report arrives on its topic |
+| trust-policy-auditor | invoked: audits management's trust policies with no errors; reports the role trusting an account outside the organization as HIGH; the report arrives on its topic |
+| config-conformance-pack | the recorder in security is recording without errors |
 | org-governance | perimeter SCP attached to the NonProd OU only, 4 statements, exemptions match, no AI opt-out/Backup policy; in dev the non-exempt probe role is denied `CreateInternetGateway` (DryRun) and the AccountAdmin role gets `DryRunOperation` |
-| org-scp-boundary | boundary SCP attached to the NonProd OU only, exemptions match, GovCloud regions only; in dev the probe role is denied `DeleteConfigRule` and AccountAdmin gets `NoSuchConfigRuleException`; NonProd OU within the SCP quota |
+| org-scp-boundary | boundary SCP attached to the NonProd OU only, exemptions match, GovCloud regions only; in dev the probe role is denied `DeleteConfigRule` and AccountAdmin gets `NoSuchConfigRuleException`; the probe role is denied `kms:UntagResource` on the tagged key and AccountAdmin is not; NonProd OU within the SCP quota |
 | guardduty-org | security is the delegated admin; detector on, every feature `DISABLED`, members `NONE`; findings rule targets a CMK topic; a high-severity sample finding arrives on the topic (samples are archived afterwards) |
-| security-hub-org | security is the delegated admin; hub on with only NIST SP 800-53 v5.0.0, `LOCAL`, `AutoEnableStandards = NONE` |
+| security-hub-org | security is the delegated admin; hub on with only NIST SP 800-53 v5.0.0, `READY`, `LOCAL`, `AutoEnableStandards = NONE`; its control findings carry PASSED or FAILED |
 | iam-password-policy | security account policy: length >= 15, reuse 24, no expiry (a login test is blocked by the org SCP on login profiles) |
 
 ## Destroy
@@ -140,8 +143,10 @@ the AccountAdmin roles: the org's `ProtectThreatDetection` SCP blocks
 anyone else in security.
 
 1. Destroy `../member-auditors` (any order relative to this stack works).
-2. Stop the trail so no new objects land, then empty both trail buckets.
-   Both are versioned with no `force_destroy`, so destroy fails with
+2. Stop the trail and the Config recorder in security so no new objects
+   land, then empty the trail and Config buckets
+   (`python ../empty_stack_buckets.py . govcloud-mgmt-admin govcloud-security-admin`,
+   or the snippet below for the trail buckets only). All are versioned with no `force_destroy`, so destroy fails with
    `BucketNotEmpty` otherwise. **This permanently deletes every object
    version and needs the owner's go.**
 
@@ -160,14 +165,13 @@ anyone else in security.
 
    Access logs can still land for a few minutes after the trail stops;
    rerun the snippet if destroy reports `BucketNotEmpty`.
-3. Do not invoke any of the three Lambdas during or after destroy: a
+3. Do not invoke any of the four Lambdas during or after destroy: a
    late invocation recreates its log group without KMS.
 4. `terraform plan -destroy -out=destroy.tfplan && terraform apply destroy.tfplan`
 
 ### What Terraform cannot clean up
 
-- **Six KMS keys** (trail, CIS alarms, weak-TLS, Identity Center auditor,
-  stale-account detector, GuardDuty findings) enter a **7-day**
+- **Every KMS key this stack creates** enters a **7-day**
   PendingDeletion window (`kms_key_deletion_window_in_days = 7` on each
   module); org-cloudtrail's `existing_kms_key_arn` could avoid one, but the
   proof is of the module's own key policy. Whether pending keys bill was
@@ -182,7 +186,8 @@ anyone else in security.
 
 ## Cost
 
-About **$0.05-$0.10 per hour**: six CMKs at $1/month prorated (~$0.01/h),
+About **$0.05-$0.10 per hour**, plus AWS Config items in security (about
+$0.003 each): a handful of CMKs at $1/month prorated (~$0.01/h),
 ~20 CloudWatch alarms (~$0.003/h), a second copy of management events in a
 quiet org and its CloudWatch Logs ingestion (cents), and Lambda, SNS, SQS
 within free tier. GuardDuty and Security Hub are new in both accounts, so

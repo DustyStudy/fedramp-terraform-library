@@ -14,8 +14,13 @@ locals {
 
   standard_endpoint_services = var.standard_endpoint_services != null ? var.standard_endpoint_services : concat(
     ["secretsmanager", "ssm", "ssmmessages", "ec2messages", "ecr.api", "ecr.dkr", "logs", "monitoring"],
-    local.govcloud ? ["ec2", "sts"] : [],
+    # kms: the ECS Exec agent in a Fargate task calls the plain KMS hostname.
+    local.govcloud ? ["ec2", "kms", "sts"] : [],
   )
+
+  # The zone also hides the public dkr.ecr-fips names below it, so it needs the
+  # ecr-fips.dkr endpoint, whose own private DNS answers them.
+  ecr_fips_zone = var.create_ecr_fips_private_zone && length(setsubtract(["ecr-fips.api", "ecr-fips.dkr"], local.fips_endpoint_services)) == 0
 }
 
 data "aws_region" "current" {}
@@ -74,6 +79,39 @@ resource "aws_vpc_endpoint" "fips_services" {
       condition     = data.aws_vpc_endpoint_service.interface[each.value].service_name != ""
       error_message = "The endpoint service lookup must succeed before the endpoint is created."
     }
+  }
+}
+
+# The ecr-fips.api endpoint's private DNS answers api.ecr-fips.<region> but not
+# ecr-fips.<region>, the name AWS SDKs in FIPS mode and Fargate in GovCloud
+# call. Without this zone that name resolves to a public address. The
+# endpoint's certificate covers it.
+resource "aws_route53_zone" "ecr_fips" {
+  count = local.ecr_fips_zone ? 1 : 0
+
+  name    = "ecr-fips.${local.region}.${data.aws_partition.current.dns_suffix}"
+  comment = "Sends the ECR FIPS API hostname to the ecr-fips.api VPC endpoint"
+
+  vpc {
+    vpc_id = var.vpc_id
+  }
+
+  tags = {
+    Name = "${var.environment}-ecr-fips-zone"
+  }
+}
+
+resource "aws_route53_record" "ecr_fips" {
+  count = local.ecr_fips_zone ? 1 : 0
+
+  zone_id = aws_route53_zone.ecr_fips[0].zone_id
+  name    = aws_route53_zone.ecr_fips[0].name
+  type    = "A"
+
+  alias {
+    name                   = aws_vpc_endpoint.fips_services["ecr-fips.api"].dns_entry[0].dns_name
+    zone_id                = aws_vpc_endpoint.fips_services["ecr-fips.api"].dns_entry[0].hosted_zone_id
+    evaluate_target_health = false
   }
 }
 

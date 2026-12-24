@@ -10,6 +10,7 @@ locals {
     tls   = module.weak_tls_traffic_detector.sns_topic_arn
     idc   = module.identity_center_access_auditor.sns_topic_arn
     stale = module.stale_account_detector.sns_topic_arn
+    tpa   = module.trust_policy_auditor.sns_topic_arn
   }
   security_topics = {
     guardduty = module.guardduty_org.findings_topic_arn
@@ -77,13 +78,55 @@ resource "aws_sns_topic_subscription" "security_capture" {
   endpoint  = aws_sqs_queue.security_capture.arn
 }
 
+# --- Cross-account trust the auditor should flag -----------------------------
+
+# An AWS-owned account outside the organization (the region's load balancer
+# log account), so the trust is real but nobody can use it: the role also has
+# no permissions and an explicit deny.
+data "aws_elb_service_account" "outside" {}
+
+resource "aws_iam_role" "tpa_outside_org" {
+  name = "${local.name}-tpa-outside-org"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = data.aws_elb_service_account.outside.arn }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "tpa_outside_org" {
+  name = "deny-everything"
+  role = aws_iam_role.tpa_outside_org.id
+
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Deny", Action = "*", Resource = "*" }]
+  })
+}
+
 # --- Non-exempt role in dev ---------------------------------------------------
+
+# Tagged like the library's own log keys, so DenySecurityKeyPolicyChanges
+# covers it. Encrypts nothing.
+resource "aws_kms_key" "scp_probe" {
+  #checkov:skip=CKV2_AWS_64: Fixture. The default key policy (account root) is what the probe needs.
+  provider                = aws.dev
+  description             = "Proof fixture for org-scp-boundary. Encrypts nothing."
+  enable_key_rotation     = true
+  deletion_window_in_days = 7
+  tags                    = { "fedramp:security" = "true" }
+}
 
 # Its name matches none of the SCP exemptions, so the NonProd SCPs apply to
 # it. probe.py assumes it from the management AccountAdmin session and
-# makes two calls that change nothing: a DryRun CreateInternetGateway
-# (org-governance) and DeleteConfigRule on a rule that does not exist
-# (org-scp-boundary). No other org SCP denies either call, so an
+# makes three calls that change nothing: a DryRun CreateInternetGateway
+# (org-governance), DeleteConfigRule on a rule that does not exist, and
+# UntagResource on the key above for a tag it does not have
+# (org-scp-boundary). No other org SCP denies these calls, so an
 # AccessDenied naming a service control policy can only come from these two.
 
 resource "aws_iam_role" "scp_probe" {
@@ -128,6 +171,11 @@ resource "aws_iam_role_policy" "scp_probe" {
         # ARN never matched and IAM, not the SCP, denied the first probe.
         Resource = "*"
       },
+      {
+        Effect   = "Allow"
+        Action   = "kms:UntagResource"
+        Resource = aws_kms_key.scp_probe.arn
+      },
     ]
   })
 }
@@ -157,6 +205,10 @@ output "probe" {
     backup_policy           = module.org_governance.backup_policy_id
     boundary_scp            = module.org_scp_boundary.policy_id
     scp_probe_role_arn      = aws_iam_role.scp_probe.arn
+    scp_probe_key_arn       = aws_kms_key.scp_probe.arn
+    tpa_lambda              = module.trust_policy_auditor.lambda_function_arn
+    tpa_outside_org_role    = aws_iam_role.tpa_outside_org.arn
+    config_recorder         = module.security_config.config_recorder_name
     guardduty_detector_id   = module.guardduty_org.detector_id
     capture_queue_url       = aws_sqs_queue.capture.id
     security_capture_url    = aws_sqs_queue.security_capture.id

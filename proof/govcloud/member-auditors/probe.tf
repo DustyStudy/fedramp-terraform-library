@@ -54,12 +54,15 @@ output "probe" {
     trail_arn                = aws_cloudtrail.this.arn
     trail_log_group          = aws_cloudwatch_log_group.trail.name
     secret_id                = aws_secretsmanager_secret.probe.name
-    burst_actor_role_arn     = aws_iam_role.burst_actor.arn
-    tpa_cross_account_role   = aws_iam_role.tpa_cross_account.arn
-    tpa_oidc_role            = aws_iam_role.tpa_oidc.arn
-    oidc_provider_arn        = aws_iam_openid_connect_provider.fake.arn
-    stale_read_role_arn      = aws_iam_role.stale_read.arn
-    stale_detector_role_arn  = "arn:${local.partition}:iam::${var.management_account_id}:role/${var.stale_detector_role_name}"
+    # member-network's two databases
+    weak_db                 = "${local.name}-weak"
+    hardened_db             = "${local.name}-postgres"
+    burst_actor_role_arn    = aws_iam_role.burst_actor.arn
+    tpa_cross_account_role  = aws_iam_role.tpa_cross_account.arn
+    tpa_oidc_role           = aws_iam_role.tpa_oidc.arn
+    oidc_provider_arn       = aws_iam_openid_connect_provider.fake.arn
+    stale_read_role_arn     = aws_iam_role.stale_read.arn
+    stale_detector_role_arn = "arn:${local.partition}:iam::${var.management_account_id}:role/${var.stale_detector_role_name}"
   }
 }
 

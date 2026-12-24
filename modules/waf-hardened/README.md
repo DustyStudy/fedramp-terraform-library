@@ -132,14 +132,14 @@ the web ACL; nothing else changes.
 - All four managed rule groups exist in `us-gov-west-1` (checked with
   `describe-managed-rule-group`, not by plan). With the rate rule they use
   about 1,127 WCU, under the 1,500 included WCU.
-- `AWSManagedRulesWindowsRuleSet` (opt-in) has not been checked in
-  `us-gov-west-1` or `us-gov-east-1`, and neither has its version 2.8. Run
+- `AWSManagedRulesWindowsRuleSet` (opt-in) ran in `us-gov-west-1` on
+  2026-12-24, pinned to `Version_2.9`, and blocked a PowerShell injection.
+  It has not been checked in `us-gov-east-1`: run
   `describe-managed-rule-group` and
-  `list-available-managed-rule-group-versions` there before you set
-  `enable_windows_rule_set = true`.
+  `list-available-managed-rule-group-versions` there first.
 - No other inputs change. ARNs and the logs service principal come from
   the partition and region data sources.
-- Not applied in GovCloud. Live results: see docs/LIVE-PROOF.md.
+- Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->
 ## Inputs

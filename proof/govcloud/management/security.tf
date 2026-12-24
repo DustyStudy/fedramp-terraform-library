@@ -53,9 +53,21 @@ resource "aws_securityhub_organization_admin_account" "security" {
   depends_on = [module.security_hub_org.security_hub_account_id, aws_securityhub_account.management]
 }
 
+# Security Hub's controls read AWS Config. Without a recorder the standard
+# never becomes READY, which is what the first run (2026-12-06) recorded.
+module "security_config" {
+  source                          = "../../../modules/config-conformance-pack"
+  providers                       = { aws = aws.security }
+  kms_key_deletion_window_in_days = 7  # proof: shortest window
+  retention_days                  = 91 # the module's minimum; the buckets are emptied at teardown
+  # No conformance pack: member-baseline proves one.
+}
+
 module "security_hub_org" {
   source    = "../../../modules/security-hub-org"
   providers = { aws = aws.security }
+
+  depends_on = [module.security_config]
 
   # NIST SP 800-53 Rev5 only, configured per account.
   enable_default_standards        = false

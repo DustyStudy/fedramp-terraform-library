@@ -97,7 +97,8 @@ Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 `use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
 `arn:aws-us-gov:` partition. No inputs differ. It needs a CloudTrail log
 group in the same account and region, as in commercial AWS.
-The module has not been deployed in GovCloud.
+Deployed and probed in a test GovCloud organization on 2026-12-06 and
+2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 

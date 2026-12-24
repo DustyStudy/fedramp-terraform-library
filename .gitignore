@@ -61,3 +61,6 @@ proof/member/dataplane/db-client.zip
 
 # member-network probe Lambda build artifact
 proof/govcloud/member-network/.net_probe.zip
+
+# member-dataplane client Lambda build artifact
+proof/govcloud/member-dataplane/.client.zip

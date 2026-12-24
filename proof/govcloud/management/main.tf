@@ -4,12 +4,13 @@
 #   management account: a second org trail (CloudWatch Logs and SNS on),
 #     logging-monitoring and weak-tls-traffic-detector on its log group,
 #     org-governance and org-scp-boundary attached to one NonProd OU, the
-#     Identity Center auditor, the stale-account detector, and the
-#     GuardDuty and Security Hub delegated-admin designations.
-#   security account (aws.security): guardduty-org, security-hub-org and
-#     iam-password-policy.
-#   dev account (aws.dev): one non-exempt probe role, so probe.py can show
-#     the two NonProd SCPs deny it.
+#     Identity Center auditor, the stale-account detector, the trust-policy
+#     auditor with one role it should flag, and the GuardDuty and Security
+#     Hub delegated-admin designations.
+#   security account (aws.security): guardduty-org, security-hub-org with
+#     config-conformance-pack's recorder behind it, and iam-password-policy.
+#   dev account (aws.dev): one non-exempt probe role and one tagged KMS key,
+#     so probe.py can show the two NonProd SCPs deny it.
 #
 # A capture queue in management and security subscribes to every SNS topic
 # in that account so probe.py can show what each module sent. See README.md
@@ -147,6 +148,16 @@ module "stale_account_detector" {
 
   # Only the dev account has the member role (created by the member stack).
   excluded_account_ids = [var.security_account_id, var.log_archive_account_id]
+}
+
+# Only an account that can list the organization can tell which trusted
+# accounts are outside it, so the cross-account check is proven here and not
+# in member-auditors. The role it should flag is in probe.tf.
+module "trust_policy_auditor" {
+  source                          = "../../../modules/trust-policy-auditor"
+  kms_key_deletion_window_in_days = 7 # proof: shortest window
+  name_prefix                     = "${local.name}-tpa"
+  regions                         = [local.region]
 }
 
 # --- Organization policies: NonProd OU only ---------------------------------

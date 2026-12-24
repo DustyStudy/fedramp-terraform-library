@@ -1,4 +1,5 @@
-# What probe.py needs: a capture queue on both SNS topics and the probe output.
+# What probe.py needs: a capture queue on both SNS topics, two roles the
+# controls must stop, and the probe output.
 
 locals {
   topics = {
@@ -38,6 +39,86 @@ resource "aws_sns_topic_subscription" "capture" {
   depends_on = [aws_sqs_queue_policy.capture]
 }
 
+# --- Roles the controls must stop ----------------------------------------------
+# Both are allowed by IAM to make calls that would change nothing, so a denial
+# can only come from the control under test.
+
+data "aws_iam_policy_document" "probe_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:${local.partition}:iam::${var.dev_account_id}:root"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [data.aws_iam_session_context.current.issuer_arn]
+    }
+  }
+}
+
+# Carries the developer permissions boundary.
+resource "aws_iam_role" "boundary_probe" {
+  name                 = "${local.name}-boundary-probe"
+  assume_role_policy   = data.aws_iam_policy_document.probe_assume.json
+  permissions_boundary = module.iam_access_control.permission_boundary_arn
+}
+
+resource "aws_iam_role_policy" "boundary_probe" {
+  name = "boundary-probe"
+  role = aws_iam_role.boundary_probe.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["sns:GetTopicAttributes", "sns:SetSubscriptionAttributes", "sns:TagResource"]
+        Resource = [local.topics.root_usage, "${local.topics.root_usage}:*"]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketVersioning", "s3:PutBucketVersioning"]
+        Resource = "arn:${local.partition}:s3:::${module.config_conformance_pack.config_bucket_name}"
+      },
+    ]
+  })
+}
+
+# Not in the backup vault's exemption list.
+data "aws_backup_vault" "protected" {
+  name       = "${local.name}-backup-vault"
+  depends_on = [module.account_baseline]
+}
+
+resource "aws_iam_role" "backup_probe" {
+  name               = "${local.name}-backup-probe"
+  assume_role_policy = data.aws_iam_policy_document.probe_assume.json
+}
+
+resource "aws_iam_role_policy" "backup_probe" {
+  name = "backup-probe"
+  role = aws_iam_role.backup_probe.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["kms:GetKeyPolicy", "kms:PutKeyPolicy"]
+        Resource = data.aws_backup_vault.protected.kms_key_arn
+      },
+      {
+        Effect = "Allow"
+        Action = "backup:DeleteRecoveryPoint"
+        # The one recovery point probe.py names; it does not exist.
+        Resource = "arn:${local.partition}:ec2:${local.region}::snapshot/snap-00000000000000000"
+      },
+    ]
+  })
+}
+
 output "probe" {
   description = "Names and ARNs probe.py needs."
   value = {
@@ -64,6 +145,9 @@ output "probe" {
     config_kms_key_arn       = module.config_conformance_pack.kms_key_arn
     conformance_pack         = module.config_conformance_pack.conformance_pack_name
     capture_queue_url        = aws_sqs_queue.capture.id
+    root_usage_subscription  = aws_sns_topic_subscription.capture["root_usage"].arn
+    boundary_probe_role_arn  = aws_iam_role.boundary_probe.arn
+    backup_probe_role_arn    = aws_iam_role.backup_probe.arn
     topics                   = local.topics
   }
 }

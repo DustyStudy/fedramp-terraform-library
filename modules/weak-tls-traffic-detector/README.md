@@ -119,11 +119,9 @@ source can work.
 Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 `use_fips_endpoint = true` on 2026-12-06: 14 resources, every ARN in the
 `arn:aws-us-gov:` partition. No inputs differ. CloudFront is not in
-GovCloud, so only the CloudTrail and ELB sources apply. In the test org the
-organization trail has no CloudWatch Logs delivery and the dev account has
-no log groups (checked read-only), so the CloudTrail source would fail
-there until `enable_cloudwatch_logs = true`.
-The module has not been deployed in GovCloud.
+GovCloud, so only the CloudTrail and ELB sources apply. Both were read live
+in a test GovCloud organization: CloudTrail on 2026-12-06, and ALB
+connection logs and NLB access logs on 2026-12-24.
 
 Live results: see docs/LIVE-PROOF.md.
 
@@ -230,8 +228,8 @@ load balancer logs being generated rather than providing them.
 
 - Tested with plan-only `terraform test` runs and with unit tests that
   grade fixture log lines for each grade. The Logs Insights query and the
-  ELB parsing have not been run against live logs from this repository;
-  step 3 above is where you confirm them.
+  ELB parsing also ran against live GovCloud logs (docs/LIVE-PROOF.md).
+  Step 3 above confirms them for yours.
 - Findings for traffic that stops are not resolved by the module, and
   each run re-imports `CreatedAt` as the run time. They stop being updated (`UpdatedAt`, `LastObservedAt`), and Security Hub
   deletes findings not updated for 90 days. Filter on `UpdatedAt` to see
