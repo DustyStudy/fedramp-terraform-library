@@ -306,3 +306,7 @@ finding.
 
 MIT, see `LICENSE`. Releases up to and including v1.0.0 were published
 under Apache License 2.0.
+
+## Pull requests to this repo
+
+[pr-risk-gate](https://github.com/DustyStudy/pr-risk-gate) rates each PR's diff and posts the `pr-risk-gate` check. A person merges.
