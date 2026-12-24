@@ -273,6 +273,8 @@ resource "aws_s3_bucket" "elb_logs" {
   force_destroy = true
 }
 
+# ALB log delivery supports only SSE-S3, not a customer managed key.
+#trivy:ignore:AVD-AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "elb_logs" {
   bucket = aws_s3_bucket.elb_logs.id
 

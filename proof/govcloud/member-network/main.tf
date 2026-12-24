@@ -158,6 +158,7 @@ resource "aws_db_instance" "weak" {
   #checkov:skip=CKV_AWS_157: Fixture. Single-AZ, lives for one proof run.
   #checkov:skip=CKV_AWS_118: Fixture. Lives for one proof run.
   #checkov:skip=CKV_AWS_129: Fixture. Lives for one proof run.
+  #checkov:skip=CKV_AWS_133: Fixture. Empty database, nothing to back up.
   #checkov:skip=CKV_AWS_293: Fixture. Must be destroyable without manual steps.
   #checkov:skip=CKV_AWS_353: Fixture. Lives for one proof run.
   #checkov:skip=CKV_AWS_354: Fixture. Lives for one proof run.
