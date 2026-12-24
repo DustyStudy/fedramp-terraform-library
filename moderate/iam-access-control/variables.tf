@@ -40,5 +40,5 @@ variable "developer_role_path" {
 variable "protected_bucket_arns" {
   type        = list(string)
   default     = []
-  description = "ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them or their objects and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny."
+  description = "ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them, writing or deleting their objects, and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny."
 }

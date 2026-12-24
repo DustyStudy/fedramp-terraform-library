@@ -56,8 +56,8 @@ module "iam_access_control" {
     denied, since it only locks the creator out.
   - S3 cannot be scoped by bucket tag without turning on S3 ABAC per bucket,
     so log buckets are protected by ARN: list them in
-    `protected_bucket_arns` and the boundary denies deleting the bucket or
-    its objects and changing its lifecycle, versioning, logging, replication,
+    `protected_bucket_arns` and the boundary denies deleting the bucket,
+    writing or deleting its objects, and changing its lifecycle, versioning, logging, replication,
     default encryption, ownership controls, or object lock and retention.
     The list is empty by default, which adds no S3 deny: set it, for
     example by building `arn:<partition>:s3:::<name>` from the bucket-name
@@ -136,7 +136,7 @@ module "iam_access_control" {
 | developer_role_path | IAM path of the roles a principal under the developer boundary may pass to Lambda. Every role under this path is one a developer's function can run as, so keep the path for roles meant for that. | `string` | `"/developer/"` | no |
 | enable_unused_access_analyzer | Create the unused-access analyzer. It is billed per IAM role and user analyzed per month; set false in cost-limited accounts. | `bool` | `true` | no |
 | kms_key_deletion_window_in_days | Waiting period (7-30 days) before the module's KMS key(s) are deleted after destroy. Applies to every key this module creates. | `number` | `30` | no |
-| protected_bucket_arns | ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them or their objects and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny. | `list(string)` | `[]` | no |
+| protected_bucket_arns | ARNs of this account's security log buckets (CloudTrail, Config, their access-log buckets). The developer boundary denies deleting them, writing or deleting their objects, and changing their lifecycle, versioning, logging, replication, encryption, ownership or object lock and retention. Empty (the default) adds no S3 deny. | `list(string)` | `[]` | no |
 | root_usage_alert_topic_name | n/a | `string` | `"root-account-usage-alerts"` | no |
 | unused_access_age | Days of inactivity before Access Analyzer flags a permission as unused (supports AC-2(3), periodic account review). | `number` | `90` | no |
 

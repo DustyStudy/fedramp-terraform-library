@@ -358,6 +358,7 @@ data "aws_iam_policy_document" "developer_permission_boundary" {
         "s3:PutBucketVersioning",
         "s3:PutEncryptionConfiguration",
         "s3:PutLifecycleConfiguration",
+        "s3:PutObject", # an overwrite replaces the current log file
         "s3:PutObjectRetention",
         "s3:PutReplicationConfiguration"
       ]

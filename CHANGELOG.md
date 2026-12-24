@@ -60,7 +60,7 @@ default inputs. Review the plan.
   subscribing to, reconfiguring or retagging SNS topics tagged
   `fedramp:security = "true"`, and denies `sns:Unsubscribe` and
   `sns:SetSubscriptionAttributes` everywhere. New `protected_bucket_arns`
-  (default empty) denies deletes and lifecycle, versioning, logging,
+  (default empty) denies object writes, deletes and lifecycle, versioning, logging,
   replication, encryption, ownership and object-lock changes on the listed
   log buckets. The library's alert topics, CloudTrail and Config buckets and
   log keys are now tagged `fedramp:security = "true"`.
