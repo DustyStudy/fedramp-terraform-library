@@ -12,6 +12,37 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-24
+
+Fixes container image pulls and ECS Exec behind `fips-vpc-endpoints` in
+GovCloud, tightens the SCP, the developer boundary and the log-key
+protections, and adds an opt-in Windows rule group to `waf-hardened`. All 25
+modules passed a second live run in a GovCloud test organization
+(`docs/LIVE-PROOF.md`).
+
+### Upgrade notes
+No input that 5.0.1 accepted is rejected, but these change resources with
+default inputs. Review the plan.
+
+- `fips-vpc-endpoints` in GovCloud adds a `kms` interface endpoint (billed
+  per AZ per hour), a private hosted zone and one record. Anywhere else, the
+  zone is added if you list both `ecr-fips.api` and `ecr-fips.dkr`. The
+  deployment role needs Route 53 permissions. The apply can fail if the VPC
+  already has a `kms` endpoint with private DNS or a zone for
+  `ecr-fips.<region>.amazonaws.com`; the module README covers both.
+- `org-scp-boundary` denies more actions. Before applying, add the
+  deployment role to `exempt_principal_arns` if it manages AWS Config,
+  GuardDuty, Security Hub, Access Analyzer or the library's log keys. Each
+  exempt ARN now renders four times, so a long list can pass the
+  10,240-character limit and fail at plan.
+- `iam-access-control`: developers under the boundary can no longer call
+  `sns:Unsubscribe` or `sns:SetSubscriptionAttributes` on any topic.
+- `account-baseline`: with `protect_backup_vault_recovery_points = true`,
+  only `backup_vault_exempt_principal_arns` can disable, delete or change the
+  policy of the backup key.
+- Alert topics, log buckets and log keys gain a `fedramp:security` tag, and
+  the `org-cloudtrail` role trust is updated in place.
+
 ### Fixed
 - `fips-vpc-endpoints`: with both `ecr-fips` endpoints, a private hosted zone sends
   `ecr-fips.<region>.amazonaws.com` to the endpoint. AWS SDKs in FIPS mode
@@ -90,8 +121,9 @@ FedRAMP expects.
   count, so `windows_rule_set_block_rules` switches named rules to block;
   `rule_action_overrides` accepts the new group for count overrides. With
   default inputs nothing changes on upgrade. A WAF rule is a stopgap:
-  patching the hosts is still the fix (SI-2). Not checked in AWS GovCloud
-  (US); see the module README.
+  patching the hosts is still the fix (SI-2). It deployed in
+  `us-gov-west-1`; the CVE rules were not seen firing. See the module
+  README.
 
 ## [5.0.1] - 2026-12-07
 
