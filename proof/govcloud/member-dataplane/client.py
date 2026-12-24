@@ -18,6 +18,7 @@ ALB, NLB = os.environ["ALB_HOST"], os.environ["NLB_HOST"]
 
 def tls_context(tls12_p256=False):
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE  # self-signed proof certificate; nothing secret is sent
     if tls12_p256:

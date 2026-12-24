@@ -160,13 +160,26 @@ run "ecr_fips_zone_can_be_turned_off" {
   command = plan
 
   variables {
-    fips_endpoint_services       = ["ecr-fips.api"]
+    fips_endpoint_services       = ["ecr-fips.api", "ecr-fips.dkr"]
     create_ecr_fips_private_zone = false
   }
 
   assert {
     condition     = length(aws_route53_zone.ecr_fips) == 0 && length(aws_route53_record.ecr_fips) == 0
     error_message = "create_ecr_fips_private_zone = false must create no zone."
+  }
+}
+
+run "no_ecr_fips_zone_without_the_registry_endpoint" {
+  command = plan
+
+  variables {
+    fips_endpoint_services = ["ecr-fips.api"]
+  }
+
+  assert {
+    condition     = length(aws_route53_zone.ecr_fips) == 0
+    error_message = "Without the ecr-fips.dkr endpoint the zone would hide the public dkr.ecr-fips names."
   }
 }
 

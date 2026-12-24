@@ -40,7 +40,8 @@ module "fips_vpc_endpoints" {
   (`use_fips_endpoint = true`, `AWS_USE_FIPS_ENDPOINT=true`, or the
   `*.dkr.ecr-fips` registry host). Deploying this module does not by itself
   meet a FIPS-validated-crypto requirement.
-- With `ecr-fips.api`, the module also creates a private hosted zone for
+- With both `ecr-fips.api` and `ecr-fips.dkr`, the module also creates a
+  private hosted zone for
   `ecr-fips.<region>.amazonaws.com`. AWS SDKs in FIPS mode and Fargate in
   GovCloud call that name, and the endpoint's own private DNS does not
   answer it. Set `create_ecr_fips_private_zone = false` if the VPC already
@@ -63,7 +64,7 @@ module "fips_vpc_endpoints" {
   terraform state mv 'module.<name>.aws_vpc_endpoint.fips_services["ec2"]' 'module.<name>.aws_vpc_endpoint.standard_services["ec2"]'
   ```
 
-- In GovCloud, or wherever you list `ecr-fips.api`, the next apply adds a
+- In GovCloud, or wherever you list both `ecr-fips` services, the next apply adds a
   private hosted zone and one record. The deployment role needs Route 53
   permissions for them.
 - In GovCloud the next apply also adds a `kms` endpoint. If the VPC already
@@ -104,7 +105,7 @@ module "fips_vpc_endpoints" {
 | subnet_ids | Subnet IDs for Interface Endpoints (must be private/isolated) | `list(string)` | n/a | yes |
 | vpc_cidr | VPC CIDR block allowed to communicate with endpoints | `string` | n/a | yes |
 | vpc_id | VPC ID where endpoints will be provisioned | `string` | n/a | yes |
-| create_ecr_fips_private_zone | Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when that endpoint is created. Set to false if the VPC already has a zone for this name. | `bool` | `true` | no |
+| create_ecr_fips_private_zone | Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when the ecr-fips.api and ecr-fips.dkr endpoints are both created. Set to false if the VPC already has a zone for this name. | `bool` | `true` | no |
 | environment | Deployment environment name | `string` | `"fedramp"` | no |
 | fips_endpoint_services | FIPS-suffixed VPC endpoint services to create (e.g. 'kms-fips' resolves to com.amazonaws.<region>.kms-fips). null picks a default by partition: commercial gets kms-fips, ec2-fips and sts-fips; GovCloud (aws-us-gov) gets kms-fips, secretsmanager-fips, ecr-fips.api and ecr-fips.dkr, because us-gov-west-1 has no ec2-fips or sts-fips service. Which -fips services exist differs by partition and region (for example sqs-fips, rds-fips and dynamodb-fips exist in some commercial regions but not in us-gov-west-1). A name that does not exist in the region fails at plan. https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html | `list(string)` | `null` | no |
 | standard_endpoint_services | Ordinary (non -fips) interface endpoints. null picks a default by partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api, ecr.dkr, logs and monitoring everywhere, plus ec2, kms and sts in GovCloud (aws-us-gov). These endpoints answer the standard service hostnames. Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips, ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the *.dkr.ecr-fips registry host); the standard endpoint stays for clients that do not. Deploying these endpoints does not by itself give FIPS-validated cryptography. | `list(string)` | `null` | no |

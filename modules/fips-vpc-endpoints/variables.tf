@@ -63,7 +63,7 @@ variable "standard_endpoint_services" {
 }
 
 variable "create_ecr_fips_private_zone" {
-  description = "Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when that endpoint is created. Set to false if the VPC already has a zone for this name."
+  description = "Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when the ecr-fips.api and ecr-fips.dkr endpoints are both created. Set to false if the VPC already has a zone for this name."
   type        = bool
   default     = true
 }

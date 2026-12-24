@@ -18,7 +18,9 @@ locals {
     local.govcloud ? ["ec2", "kms", "sts"] : [],
   )
 
-  ecr_fips_zone = var.create_ecr_fips_private_zone && contains(local.fips_endpoint_services, "ecr-fips.api")
+  # The zone also hides the public dkr.ecr-fips names below it, so it needs the
+  # ecr-fips.dkr endpoint, whose own private DNS answers them.
+  ecr_fips_zone = var.create_ecr_fips_private_zone && length(setsubtract(["ecr-fips.api", "ecr-fips.dkr"], local.fips_endpoint_services)) == 0
 }
 
 data "aws_region" "current" {}

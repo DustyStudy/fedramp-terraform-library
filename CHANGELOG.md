@@ -13,7 +13,7 @@ FedRAMP expects.
 ## [Unreleased]
 
 ### Fixed
-- `fips-vpc-endpoints`: with `ecr-fips.api`, a private hosted zone now sends
+- `fips-vpc-endpoints`: with both `ecr-fips` endpoints, a private hosted zone sends
   `ecr-fips.<region>.amazonaws.com` to the endpoint. AWS SDKs in FIPS mode
   and Fargate in GovCloud call that name, the endpoint's private DNS does
   not answer it, and in a VPC with no internet path image pulls failed.

@@ -48,6 +48,7 @@ session = boto3.Session(profile_name=profile, region_name=region)
 # The flood holds one Lambda call open for up to 150 seconds.
 slow = Config(read_timeout=200, retries={"max_attempts": 0})
 started_ms = int(time.time() * 1000)
+started_iso = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(started_ms / 1000))
 results, setup, state = [], {}, {}
 
 PUBLIC_REPO = "amazonlinux/amazonlinux"
@@ -352,8 +353,13 @@ def live_finding_delivered():
         for message in sqs.receive_message(QueueUrl=url, MaxNumberOfMessages=10, WaitTimeSeconds=10).get("Messages", []):
             text = json.loads(message["Body"]).get("Message", "")
             sqs.delete_message(QueueUrl=url, ReceiptHandle=message["ReceiptHandle"])
-            if '"weak-tls-traffic-detector"' in text:
-                return json.loads(text)
+            if '"weak-tls-traffic-detector"' not in text:
+                continue
+            event = json.loads(text)
+            finding = event["detail"]["findings"][0]
+            # HIGH, and updated during this run: the queue can hold an earlier run's messages.
+            if finding["Severity"]["Label"] == "HIGH" and finding["UpdatedAt"][:19] >= started_iso:
+                return event
         return None
     event = wait_for(received, 5, every=1)
     if not event:
@@ -368,6 +374,11 @@ check("weak-tls-traffic-detector", "The NLB handshake on P-256 is imported into 
 check("incident-notifications", "A live HIGH Security Hub finding reaches the incident topic's subscriber", live_finding_delivered)
 
 # --- ssm-patching-hardened ------------------------------------------------------------
+
+
+def patch_output_keys():
+    pages = client("s3").get_paginator("list_objects_v2").paginate(Bucket=cfg["patch_logs_bucket"], Prefix="patch-outputs/")
+    return [o["Key"] for page in pages for o in page.get("Contents", []) if cfg["node_id"] in o["Key"]]
 
 
 def node_patched():
@@ -385,15 +396,14 @@ def node_patched():
     new = [p["Title"] for page in pages for p in page["Patches"] if p["InstalledTime"] > launched]
     baseline = ssm.get_patch_baseline_for_patch_group(PatchGroup="FedRAMPCompliance", OperatingSystem="AMAZON_LINUX_2023")["BaselineId"]
     seen = {"patches_installed_since_launch": len(new), "examples": new[:3], "failed": done["FailedCount"], "missing": done["MissingCount"],
-            "module_baseline_used": done["BaselineId"] == baseline}
-    return new and not done["FailedCount"] and seen["module_baseline_used"], seen
+            "module_baseline_used": done["BaselineId"] == baseline,
+            # The maintenance window's task writes there; a manual run would not by default.
+            "window_task_output": bool(wait_for(patch_output_keys, 5))}
+    return new and not done["FailedCount"] and seen["module_baseline_used"] and seen["window_task_output"], seen
 
 
 def patch_output():
-    def objects():
-        pages = client("s3").get_paginator("list_objects_v2").paginate(Bucket=cfg["patch_logs_bucket"], Prefix="patch-outputs/")
-        return [o["Key"] for page in pages for o in page.get("Contents", []) if cfg["node_id"] in o["Key"]]
-    keys = wait_for(objects, 5)
+    keys = wait_for(patch_output_keys, 5)
     if not keys:
         return False, "no output from the node within 5 minutes"
     head = client("s3").head_object(Bucket=cfg["patch_logs_bucket"], Key=keys[0])

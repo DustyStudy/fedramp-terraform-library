@@ -502,6 +502,10 @@ What this run did not show:
 - **The four Windows CVE rules.** They were read back as set to block. No
   exploit for them was sent.
 - **`us-gov-east-1`.** Nothing was deployed there.
+- **Two stricter checks.** Review after the run made the patching and
+  incident-delivery checks in `member-dataplane` stricter. The recorded
+  results meet the new conditions as far as they show them, but the new
+  checks have not been run live.
 - **The ECS Exec fix in the commercial partition.** The commercial defaults
   still have no plain `kms` endpoint; the module README says how to add it.
 
