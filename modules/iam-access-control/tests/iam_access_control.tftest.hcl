@@ -323,10 +323,10 @@ run "boundary_locks_protected_log_buckets" {
 
   assert {
     condition = alltrue([
-      for action in ["s3:DeleteBucket", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutLifecycleConfiguration", "s3:PutBucketVersioning", "s3:PutBucketLogging", "s3:PutBucketObjectLockConfiguration", "s3:PutReplicationConfiguration", "s3:PutEncryptionConfiguration", "s3:BypassGovernanceRetention"] :
+      for action in ["s3:DeleteBucket", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObject", "s3:PutLifecycleConfiguration", "s3:PutBucketVersioning", "s3:PutBucketLogging", "s3:PutBucketObjectLockConfiguration", "s3:PutReplicationConfiguration", "s3:PutEncryptionConfiguration", "s3:BypassGovernanceRetention"] :
       contains(one([for s in jsondecode(data.aws_iam_policy_document.developer_permission_boundary.json).Statement : s if s.Sid == "DenySecurityLogBucketChanges"]).Action, action)
     ])
-    error_message = "The S3 deny must cover deletes, lifecycle and versioning on protected buckets."
+    error_message = "The S3 deny must cover writes, deletes, lifecycle and versioning on protected buckets."
   }
 }
 
