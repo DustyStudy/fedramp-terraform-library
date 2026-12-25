@@ -81,8 +81,9 @@ default inputs. Review the plan.
 - The db-client proof function (`proof/member/dataplane`) installs its
   dependencies from a hash-pinned `requirements.txt` with
   `pip --require-hashes`, compiled from `requirements.in` with uv, and
-  Dependabot keeps it current. `pg8000` is bumped to 1.31.5 for
-  CVE-2025-61385 and `python-dateutil` is capped in `requirements.in`.
+  Dependabot keeps it current. `pg8000` is bumped to 1.31.8 (1.31.5 and
+  later fix CVE-2025-61385) and `python-dateutil` is capped in
+  `requirements.in`.
 - The db-client proof function keeps `python-dateutil` below 3 to match the
   botocore bundled in the Lambda python3.12 runtime (a packaged 4.x
   shadowed the runtime copy), and Dependabot now ignores `python-dateutil`
