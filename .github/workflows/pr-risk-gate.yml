@@ -2,8 +2,8 @@
 # A `workflow_run` workflow always runs the default branch's copy of this file, so a PR
 # cannot change the code that uses the App key and the Anthropic key.
 # Setup (see README): an environment `pr-risk-gate`, restricted to the default branch, holding the
-# secrets PR_RISK_APP_KEY and ANTHROPIC_API_KEY; the repository variable PR_RISK_APP_ID; and a
-# ruleset that requires the `pr-risk-gate` check with its source pinned to the App.
+# secrets PR_RISK_APP_KEY and ANTHROPIC_API_KEY; and a ruleset that requires the `pr-risk-gate` check
+# with its source pinned to the App.
 # Do NOT store the keys as repository secrets: a workflow on any branch can read those.
 name: PR risk gate
 
@@ -21,9 +21,10 @@ jobs:
     permissions:
       contents: read
     # The gate runs its scripts and policy from this commit.
-    uses: DustyStudy/pr-risk-gate/.github/workflows/pr-gate.yml@d5ac0c46901b858e543b9ceab9c056b5399c77e9 # v1.4.0
+    uses: DustyStudy/pr-risk-gate/.github/workflows/pr-gate.yml@1040ab8bd61be589f380f187d868e81e3af66b2e # v1.5.0
     with:
-      app_id: ${{ vars.PR_RISK_APP_ID }}
+      # Not a secret. A literal, because any writer can edit a repository variable.
+      app_id: "5879426"
       # Claude's PASS is the approval at every tier; the owner still merges.
       ai_approves: high
     # Pass both secrets by name. The values come from the pr-risk-gate environment, which the
