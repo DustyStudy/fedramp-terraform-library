@@ -10,7 +10,7 @@ is in [LIVE-PROOF.md](LIVE-PROOF.md).
 The `terraform test` and pytest numbers are for v5.1.0,
 run on 2026-12-24; the `terraform validate` row was last updated with the
 v5.0.0 release, and the Checkov and provider allowlist rows are from
-earlier runs, as dated in each row. CI runs the same checks on every pull
+other runs, as dated in each row. CI runs the same checks on every pull
 request.
 
 ## Summary
@@ -19,7 +19,7 @@ request.
 |---|---|
 | `terraform test` (25 modules and 4 root stacks with a `tests/` directory, at v5.1.0, 2026-12-24) | 392 runs, 392 passed, including an `aws-us-gov` run in every suite |
 | pytest (module Lambdas and `route_findings.py`, at v5.1.0, 2026-12-24) | 531 passed |
-| Provider allowlist guard (`tests/python/test_provider_sources.py`, added 2026-09-30) | 45 `required_providers` declarations checked, all allowlisted; 4 guard self-tests passed |
+| Provider allowlist guard (`tests/python/test_provider_sources.py`, added 2026-09-30; run of 2026-12-25 at `9ccaa69`) | 69 `required_providers` declarations checked, all allowlisted; 4 guard self-tests passed |
 | `terraform validate` | 25 of 25 modules and 14 of 14 roots under `moderate/`, `high/` and `examples/` valid |
 | Checkov (`--framework terraform`, CI run of 2026-10-10 at `57a1db4`) | 992 passed, 0 failed, 235 skipped |
 | Trivy config scan, Gitleaks, `terraform fmt`, TFLint | Run in CI on every PR |
@@ -69,8 +69,8 @@ more.
 
 The pytest suites (`tests/python/`) run the Lambda handlers for
 `identity-center-access-auditor`, `rds-access-auditor`,
-`secret-access-burst-detector`, `stale-account-detector` and
-`trust-policy-auditor` against mocked boto3
+`secret-access-burst-detector`, `stale-account-detector`,
+`trust-policy-auditor` and `weak-tls-traffic-detector` against mocked boto3
 clients. CI also runs `rds-access-auditor`'s SQL role audit against
 PostgreSQL 16 with a fixture role per finding (`tests/sql/`).
 
