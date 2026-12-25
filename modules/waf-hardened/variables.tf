@@ -35,7 +35,7 @@ variable "enable_sqli_rule_set" {
 variable "enable_windows_rule_set" {
   type        = bool
   default     = false
-  description = "Add the AWS managed Windows rule group (AWSManagedRulesWindowsRuleSet, 200 WCU), which blocks Windows shell and PowerShell command injection and carries AWS's rules for IIS and ASP.NET CVEs (SC-7, SI-10). The CVE rules only count until you name them in windows_rule_set_block_rules. Off by default because it adds WCU and can block existing traffic; turn it on for web ACLs in front of Windows workloads. It is a stopgap until the hosts are patched, not a replacement for patching (SI-2). Not checked in AWS GovCloud (US); see the module README."
+  description = "Add the AWS managed Windows rule group (AWSManagedRulesWindowsRuleSet, 200 WCU), which blocks Windows shell and PowerShell command injection and carries AWS's rules for IIS and ASP.NET CVEs (SC-7, SI-10). The CVE rules only count until you name them in windows_rule_set_block_rules. Off by default because it adds WCU and can block existing traffic; turn it on for web ACLs in front of Windows workloads. It is a stopgap until the hosts are patched, not a replacement for patching (SI-2). Ran in AWS GovCloud (US) in us-gov-west-1; not checked in us-gov-east-1 (see the module README)."
 }
 
 variable "windows_rule_set_block_rules" {
