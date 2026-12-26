@@ -68,6 +68,38 @@ against your organization's current SSP and your 3PAO's expectations.
 
 ## How the pieces fit
 
+A 110-second film (narrated):
+
+https://github.com/user-attachments/assets/867a789e-5001-4879-9e3f-1247f56c8b13
+
+<details>
+<summary>Transcript</summary>
+
+The same FedRAMP controls get rebuilt by hand, for every system. This code passes terraform validate. Everything looks
+right. But inside, one permission is far too wide.
+
+This is the FedRAMP Terraform Library. 25 shared modules that implement common controls. Made once, to fit together. One
+set of modules, three tracks. Moderate. High: the same modules, with tighter values. And a map to the 10 FedRAMP 20x KSI
+clusters.
+
+At the top, organization guardrails deny switching off logging, or using unapproved regions. Activity goes to an
+encrypted archive. And findings reach the people who respond.
+
+Now, that permission from the opening. The tests read the rendered policy at plan time, before anything is deployed.
+Caught. This IAM permission has to stay on one role path, and only for Lambda. 392 test runs and 531 Python tests run
+again on every pull request.
+
+And it was proven live. All 25 modules, in a test AWS GovCloud organization. All 145 checks passed.
+
+Modules don't make you authorized. That still takes an assessment, a security plan, and people.
+
+Free, and open source. Start with parts that have been tested.
+
+The film shows v5.1.0. The too-wide permission was added on purpose, in a scratch copy, and the failure message is that
+module's real test output, shortened. The guardrail, archive and findings shots are illustrations.
+
+</details>
+
 ```mermaid
 flowchart LR
   subgraph mgmt["Management / delegated admin account"]
