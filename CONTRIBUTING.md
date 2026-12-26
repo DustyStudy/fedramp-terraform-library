@@ -59,6 +59,36 @@ terraform validate
 terraform test
 ```
 
+## What CI runs
+
+Every push and PR to `main` runs automatically via GitHub Actions
+(`.github/workflows/ci.yml`, `security-scan.yml` and `codeql.yml`):
+
+- **Module README tables**: `terraform-docs` fails the build if a module README is stale
+- **`terraform fmt` + tflint**: formatting and Terraform best practices
+- **`terraform test`**: plan-only tests for the modules listed in
+  [PROOF.md](docs/PROOF.md)
+- **Lambda tests**: pytest and ruff for the module Lambdas, plus a
+  PostgreSQL 16 run of the SQL role audit
+- **Gitleaks, Checkov, Trivy and zizmor** (`security-scan.yml`, a shared
+  workflow): secret scanning and independent security/compliance scanners
+  against the templates themselves
+- **CodeQL** (`codeql.yml`): static analysis of the Lambda Python
+
+`scripts/check.sh` holds the fast checks (`terraform fmt`, the
+terraform-docs tables, ruff and pytest), quiet on success. The required
+`Terraform Format & TFLint`, `Module README tables (terraform-docs)` and
+`Lambda unit tests (pytest, ruff)` jobs call `check.sh fmt`, `check.sh docs`
+and `check.sh lambda`. TFLint, `terraform validate`/`test` across every
+directory (`Terraform Module Tests`), the SQL role audit and the scanners
+stay CI-only because they are slow or need services. In Claude Code cloud
+sessions a Stop hook (`.claude/hooks/on-stop.sh`) runs `scripts/check.sh`
+and sends failures back to Claude, giving up after 3 tries.
+`.claude/settings.json` denies Claude's Edit tool on the hook, the settings
+and `scripts/check.sh`; that is a guardrail only (a shell command can still
+write them), and the required CI jobs are the gate. `REVIEW.md` holds the
+rules for Claude Code Review, and `.github/CODEOWNERS` lists the risky paths.
+
 ## Review
 
 `.github/CODEOWNERS` names the reviewer for every path. Changes to
@@ -84,7 +114,7 @@ mistake there reaches every account or the release pipeline.
 
 1. Merge a PR that moves the `[Unreleased]` entries in `CHANGELOG.md`
    under a new `## [X.Y.Z] - YYYY-MM-DD` heading and updates the
-   `?ref=` example in the root `README.md`.
+   `?ref=` examples in the root `README.md` and `docs/USING-THE-LIBRARY.md`.
 2. Tag that commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 3. `.github/workflows/release.yml` builds the source tarball,
@@ -112,6 +142,12 @@ resource "aws_iam_role_policy" "example" {
   ...
 }
 ```
+
+New modules sometimes get flagged for things that are intentional design
+choices in a security baseline. For example, the permission boundary in
+`modules/iam-access-control` allows `s3:*` and four other whole services on
+this account's resources as a ceiling, then denies the dangerous actions;
+that is deliberate, not an oversight.
 
 If you're not sure whether a finding is a real issue or an accepted
 trade-off, open the PR anyway and flag it in the description — that's a

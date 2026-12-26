@@ -12,6 +12,13 @@ FedRAMP expects.
 
 ## [Unreleased]
 
+### Changed
+
+- `README.md` is now a short product page. The module table, tracks,
+  repository layout and FIPS endpoint notes moved to `docs/MODULES.md` and
+  `docs/USING-THE-LIBRARY.md`, the full disclaimer to
+  `docs/COVERAGE-GAPS.md`, and the CI notes to `CONTRIBUTING.md`.
+
 ## [5.1.0] - 2026-12-24
 
 Fixes container image pulls and ECS Exec behind `fips-vpc-endpoints` in
