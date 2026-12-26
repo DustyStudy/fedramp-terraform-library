@@ -23,6 +23,7 @@ request.
 | `terraform validate` | 25 of 25 modules and 14 of 14 roots under `moderate/`, `high/` and `examples/` valid |
 | Checkov (`--framework terraform`, CI run of 2026-10-10 at `57a1db4`) | 992 passed, 0 failed, 235 skipped |
 | Trivy config scan, Gitleaks, `terraform fmt`, TFLint | Run in CI on every PR |
+| Full CI pipeline at v5.1.0 (floor Terraform 1.12.0 and latest 1.17.2, ruff, TFLint, Checkov, Trivy, Gitleaks, zizmor, CodeQL) | Green |
 
 Every Checkov skip is an inline `checkov:skip=<ID>: <reason>` comment next
 to the resource, so each exception is reviewable in the code. The most
@@ -38,6 +39,15 @@ variable validation to reject it. The Runs column counts the `run` blocks
 in each module's `tests/*.tftest.hcl` at v5.1.0: 380 in all, plus
 12 in the four root stacks, for the 392 in the summary. `main` can have
 more.
+
+Each run plans against the real AWS provider with dummy credentials, so it
+needs no AWS account. Examples of what is asserted:
+
+- the organization trail is multi-region with log file validation on
+- every CloudTrail grant on the log bucket is pinned to the trail's ARN
+- the SCP denies stopping CloudTrail, Config, GuardDuty and Security Hub
+- ARNs use the GovCloud partition when deployed there
+- invalid inputs (dotted bucket names, malformed org IDs) are rejected
 
 | Module | Runs | What the runs assert |
 |---|---:|---|

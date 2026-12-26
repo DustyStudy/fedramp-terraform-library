@@ -91,6 +91,6 @@ evidence that a tag has not moved.
 - Gaps explicitly listed in `docs/COVERAGE-GAPS.md` (personnel security,
   training, the SSP itself, tested IR/contingency plans, and other
   process controls this repo was never meant to automate).
-- General FedRAMP authorization questions — see the disclaimer in the
-  root `README.md`. This repo supports control implementation; it isn't
+- General FedRAMP authorization questions — see the disclaimer in
+  `docs/COVERAGE-GAPS.md`. This repo supports control implementation; it isn't
   itself an ATO.

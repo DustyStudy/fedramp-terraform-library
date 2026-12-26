@@ -6,6 +6,19 @@ document lists what a FedRAMP Moderate/High authorization requires that
 **this repo does not and cannot provide** — so nobody mistakes "we deployed
 this repo" for "we're FedRAMP ready."
 
+## Disclaimer
+
+These modules support the *implementation* of security controls. They do
+**not**, by themselves, constitute a FedRAMP authorization. An Authority to
+Operate (ATO) requires an agency sponsor, a 3PAO (Third Party Assessment
+Organization) assessment, and an approved System Security Plan (SSP). Treat
+this repo as a starting point for your control implementation evidence, not
+a substitute for the assessment process.
+
+Modules are provided as-is with no warranty. Review every variable,
+resource, and IAM policy before applying to any environment, and validate
+against your organization's current SSP and your 3PAO's expectations.
+
 ## Entire control families this repo doesn't (and can't) address
 
 | Family | Why it's out of scope |
