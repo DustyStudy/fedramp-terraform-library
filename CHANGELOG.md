@@ -18,10 +18,19 @@ FedRAMP expects.
   repository layout and FIPS endpoint notes moved to `docs/MODULES.md` and
   `docs/USING-THE-LIBRARY.md`, the full disclaimer to
   `docs/COVERAGE-GAPS.md`, and the CI notes to `CONTRIBUTING.md`.
-- The docs no longer say every service resolves to a FIPS endpoint. In
-  commercial regions `identity-center-access-auditor` and
-  `stale-account-detector` call Identity Center on its standard endpoints;
-  `docs/USING-THE-LIBRARY.md` says why. No code change.
+
+### Fixed
+
+- `identity-center-access-auditor` and `stale-account-detector` now call
+  Identity Center on FIPS endpoints in commercial regions when
+  `use_fips_endpoint` is true (the default). They used the standard endpoints
+  before, whatever the input said, because the `amazonaws.com` FIPS names the
+  SDK builds do not exist. They now use AWS's `sso-fips.<region>.api.aws` and
+  `identitystore-fips.<region>.api.aws`, so an egress filter must allow those
+  names. GovCloud is unchanged. The next plan updates both functions' code.
+  **Outside the US and Canada**, AWS has no FIPS endpoint for Identity Center:
+  set `use_fips_endpoint = false` on both modules there, or their Identity
+  Center calls now fail instead of using the standard endpoint.
 
 ## [5.1.0] - 2026-12-24
 

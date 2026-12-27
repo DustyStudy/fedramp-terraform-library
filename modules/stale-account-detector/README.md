@@ -71,8 +71,9 @@ Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 account in `us-gov-west-1`, where Identity Center and the Organizations
 endpoint live in the test org. Read-only calls with FIPS on reached
 Organizations, IAM, STS, CloudTrail, SNS and X-Ray. The Identity Center
-clients use the standard endpoint, which is the FIPS one in GovCloud but not
-in commercial regions, even with `use_fips_endpoint = true`
+clients use the standard endpoint, which is the FIPS one in GovCloud. In
+US and Canadian commercial regions they use `sso-fips.<region>.api.aws` and
+`identitystore-fips.<region>.api.aws`
 ([why](../../docs/USING-THE-LIBRARY.md#fips-endpoints)). The
 GovCloud CloudTrail events (`UserAuthentication`, `Federate`,
 `GetRoleCredentials`) have the shape the Lambda parses.
@@ -163,7 +164,7 @@ itself. It is the review input for AC-2(3)'s "disable inactive accounts".
 | notification_email | Optional email address to subscribe to the SNS topic for the stale-account report. Leave empty to skip. | `string` | `""` | no |
 | reserved_concurrent_executions | Concurrency reserved for the Lambda. Set -1 to reserve none: accounts at the 10-execution quota floor (new and sandbox accounts) reject any reservation. | `number` | `1` | no |
 | schedule_expression | EventBridge schedule expression controlling how often the scan runs. | `string` | `"rate(7 days)"` | no |
-| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. | `bool` | `true` | no |
+| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. Identity Center has FIPS endpoints only in US and Canadian commercial regions and GovCloud, so set it false elsewhere or the report cannot cover it. | `bool` | `true` | no |
 
 ## Outputs
 

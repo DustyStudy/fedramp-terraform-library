@@ -81,18 +81,19 @@ from botocore.exceptions import ClientError
 logger = logging.getLogger()
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
 
-# IAM Identity Center has no separate FIPS endpoints: with
-# AWS_USE_FIPS_ENDPOINT set, the SDK builds sso-fips.<region> and
-# identitystore-fips.<region>, which do not exist in the commercial
-# partition. In GovCloud the standard endpoint is the FIPS one.
-#
+# Identity Center's commercial FIPS hostnames (US and Canada) are under api.aws, which
+# the SDK picks when dual-stack is on too. In GovCloud the standard endpoint
+# is the FIPS one.
+_FIPS_NEEDS_DUALSTACK = os.environ.get("AWS_USE_FIPS_ENDPOINT") == "true" and not os.environ.get(
+    "AWS_DEFAULT_REGION", ""
+).startswith("us-gov-")
 # One ListAccountAssignments per permission set per account throttles in a
 # large organization; adaptive mode backs off client-side instead of
 # failing the run after the default four attempts.
 _RETRIES = {"mode": "adaptive", "max_attempts": 10}
-_NO_FIPS_VARIANT = Config(use_fips_endpoint=False, retries=_RETRIES)
-sso_admin = boto3.client("sso-admin", config=_NO_FIPS_VARIANT)
-identitystore = boto3.client("identitystore", config=_NO_FIPS_VARIANT)
+_IDENTITY_CENTER = Config(use_dualstack_endpoint=_FIPS_NEEDS_DUALSTACK, retries=_RETRIES)
+sso_admin = boto3.client("sso-admin", config=_IDENTITY_CENTER)
+identitystore = boto3.client("identitystore", config=_IDENTITY_CENTER)
 iam = boto3.client("iam", config=Config(retries=_RETRIES))
 organizations = boto3.client("organizations")
 sns = boto3.client("sns")
