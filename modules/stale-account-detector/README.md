@@ -71,7 +71,9 @@ Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1` with
 account in `us-gov-west-1`, where Identity Center and the Organizations
 endpoint live in the test org. Read-only calls with FIPS on reached
 Organizations, IAM, STS, CloudTrail, SNS and X-Ray. The Identity Center
-clients use the standard endpoint, which is the FIPS one in GovCloud. The
+clients use the standard endpoint, which is the FIPS one in GovCloud but not
+in commercial regions, even with `use_fips_endpoint = true`
+([why](../../docs/USING-THE-LIBRARY.md#fips-endpoints)). The
 GovCloud CloudTrail events (`UserAuthentication`, `Federate`,
 `GetRoleCredentials`) have the shape the Lambda parses.
 Deployed and probed in a test GovCloud organization on 2026-12-06 and
