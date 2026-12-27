@@ -99,7 +99,7 @@ adds this page.
 | Found | Change |
 |---|---|
 | The management account's Lambda quota in that region is 10 concurrent executions, the floor for new accounts, and AWS rejects any reserved concurrency at the floor | The four auditor modules take `reserved_concurrent_executions`. Defaults are unchanged; `-1` reserves none. |
-| IAM Identity Center has no FIPS endpoints in the commercial partition: `sso-fips.<region>` and `identitystore-fips.<region>` do not resolve | The Identity Center auditor's `sso-admin` and `identitystore` clients no longer follow `AWS_USE_FIPS_ENDPOINT`. Its other clients still do. |
+| The Identity Center FIPS hostnames the SDK builds in the commercial partition, `sso-fips.<region>.amazonaws.com` and `identitystore-fips.<region>.amazonaws.com`, do not resolve ([details](USING-THE-LIBRARY.md#fips-endpoints)) | The Identity Center auditor's `sso-admin` and `identitystore` clients no longer follow `AWS_USE_FIPS_ENDPOINT`. Its other clients still do. |
 | PostgreSQL 15 and later already default `rds.force_ssl` to 1, so RDS reports the parameter as `pending-reboot` and every later plan showed the parameter group as changed | `rds-postgres-hardened` sets `apply_method = "pending-reboot"` on that parameter. The next plan was empty. |
 
 ## Later run: service-role trust conditions
