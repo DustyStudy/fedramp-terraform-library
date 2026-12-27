@@ -18,6 +18,10 @@ FedRAMP expects.
   repository layout and FIPS endpoint notes moved to `docs/MODULES.md` and
   `docs/USING-THE-LIBRARY.md`, the full disclaimer to
   `docs/COVERAGE-GAPS.md`, and the CI notes to `CONTRIBUTING.md`.
+- The docs no longer say every service resolves to a FIPS endpoint. In
+  commercial regions `identity-center-access-auditor` and
+  `stale-account-detector` call Identity Center on its standard endpoints;
+  `docs/USING-THE-LIBRARY.md` says why. No code change.
 
 ### Fixed
 
