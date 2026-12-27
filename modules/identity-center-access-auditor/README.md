@@ -108,7 +108,7 @@ account (or the delegated administrator) in the region where Identity
 Center runs; in the test org that is `us-gov-west-1`. Read-only calls with
 FIPS on resolved to `sso.us-gov-west-1`, `identitystore.us-gov-west-1`,
 `iam.us-gov`, `organizations.us-gov-west-1` and `sns.us-gov-west-1`
-(all `.amazonaws.com`). In commercial regions the Identity Center clients use
+(all `.amazonaws.com`). In US and Canadian commercial regions the Identity Center clients use
 `sso-fips.<region>.api.aws` and `identitystore-fips.<region>.api.aws`
 ([why](../../docs/USING-THE-LIBRARY.md#fips-endpoints)).
 Deployed and probed in a test GovCloud organization on 2026-12-06 and
@@ -140,7 +140,7 @@ Detective only: a human still does the review and the right-sizing.
 | reserved_concurrent_executions | Concurrency reserved for the Lambda. Set -1 to reserve none: accounts at the 10-execution quota floor (new and sandbox accounts) reject any reservation. | `number` | `2` | no |
 | schedule_expression | EventBridge schedule expression controlling how often the audit runs. | `string` | `"rate(1 day)"` | no |
 | sensitive_wildcard_services | IAM service prefixes where "<service>:*" combined with Resource "*" in a permission set's inline policy is flagged as over-broad. | `list(string)` | ```[ "iam", "ec2", "s3", "kms", "organizations", "sts" ]``` | no |
-| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. | `bool` | `true` | no |
+| use_fips_endpoint | Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider setting in this library's root configurations. Identity Center has FIPS endpoints only in US and Canadian commercial regions and GovCloud, so set it false elsewhere or the audit cannot reach it. | `bool` | `true` | no |
 
 ## Outputs
 

@@ -28,6 +28,9 @@ FedRAMP expects.
   SDK builds do not exist. They now use AWS's `sso-fips.<region>.api.aws` and
   `identitystore-fips.<region>.api.aws`, so an egress filter must allow those
   names. GovCloud is unchanged. The next plan updates both functions' code.
+  **Outside the US and Canada**, AWS has no FIPS endpoint for Identity Center:
+  set `use_fips_endpoint = false` on both modules there, or their Identity
+  Center calls now fail instead of using the standard endpoint.
 
 ## [5.1.0] - 2026-12-24
 

@@ -43,7 +43,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 logger = logging.getLogger()
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
 
-# Identity Center's commercial FIPS hostnames exist only under api.aws, which
+# Identity Center's commercial FIPS hostnames (US and Canada) are under api.aws, which
 # the SDK picks when dual-stack is on too. In GovCloud the standard endpoint
 # is the FIPS one.
 _FIPS_NEEDS_DUALSTACK = os.environ.get("AWS_USE_FIPS_ENDPOINT") == "true" and not os.environ.get(

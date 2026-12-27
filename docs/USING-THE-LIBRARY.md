@@ -86,9 +86,11 @@ Class C.
   it end in `.api.aws`. With FIPS alone the SDK builds
   `sso-fips.<region>.amazonaws.com`, which does not exist. So
   `identity-center-access-auditor` and `stale-account-detector` also turn
-  dual-stack on for their Identity Center clients. In v5.1.0 and earlier those
-  clients use the standard, non-FIPS endpoints in commercial regions. In
-  GovCloud the standard endpoint is the FIPS one.
+  dual-stack on for their Identity Center clients. AWS has these hostnames only
+  in the US and Canadian commercial regions, so set `use_fips_endpoint = false`
+  on both modules elsewhere. In v2.0.0 through v5.1.0 those clients use the
+  standard, non-FIPS endpoints in commercial regions. In GovCloud the standard
+  endpoint is the FIPS one.
 - **S3 bucket names must not contain dots.** S3 FIPS endpoints are
   virtual-hosted only. `trail_name` and `config_bucket_name` validate this.
 - FIPS endpoints protect the API channel. Data-plane TLS (load balancers,

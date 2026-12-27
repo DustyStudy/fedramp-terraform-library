@@ -45,7 +45,9 @@ variable "use_fips_endpoint" {
   description = <<-EOT
     Make the Lambda's AWS SDK calls through FIPS 140 validated endpoints
     (sets AWS_USE_FIPS_ENDPOINT). Default true, matching the provider
-    setting in this library's root configurations.
+    setting in this library's root configurations. Identity Center has FIPS
+    endpoints only in US and Canadian commercial regions and GovCloud, so set
+    it false elsewhere or the report cannot cover it.
   EOT
   default     = true
 }
