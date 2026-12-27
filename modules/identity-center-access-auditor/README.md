@@ -109,7 +109,7 @@ Center runs; in the test org that is `us-gov-west-1`. Read-only calls with
 FIPS on resolved to `sso.us-gov-west-1`, `identitystore.us-gov-west-1`,
 `iam.us-gov`, `organizations.us-gov-west-1` and `sns.us-gov-west-1`
 (all `.amazonaws.com`). In commercial regions the Identity Center clients use
-standard, non-FIPS endpoints even with `use_fips_endpoint = true`
+`sso-fips.<region>.api.aws` and `identitystore-fips.<region>.api.aws`
 ([why](../../docs/USING-THE-LIBRARY.md#fips-endpoints)).
 Deployed and probed in a test GovCloud organization on 2026-12-06 and
 2026-12-24.

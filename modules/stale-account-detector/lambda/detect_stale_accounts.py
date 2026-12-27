@@ -43,13 +43,17 @@ from botocore.exceptions import BotoCoreError, ClientError
 logger = logging.getLogger()
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
 
-# IAM Identity Center has no separate FIPS endpoints in the commercial
-# partition; in GovCloud the standard endpoint is the FIPS one.
-_NO_FIPS_VARIANT = Config(use_fips_endpoint=False)
+# Identity Center's commercial FIPS hostnames exist only under api.aws, which
+# the SDK picks when dual-stack is on too. In GovCloud the standard endpoint
+# is the FIPS one.
+_FIPS_NEEDS_DUALSTACK = os.environ.get("AWS_USE_FIPS_ENDPOINT") == "true" and not os.environ.get(
+    "AWS_DEFAULT_REGION", ""
+).startswith("us-gov-")
+_IDENTITY_CENTER = Config(use_dualstack_endpoint=_FIPS_NEEDS_DUALSTACK)
 
 organizations = boto3.client("organizations")
-sso_admin = boto3.client("sso-admin", config=_NO_FIPS_VARIANT)
-identitystore = boto3.client("identitystore", config=_NO_FIPS_VARIANT)
+sso_admin = boto3.client("sso-admin", config=_IDENTITY_CENTER)
+identitystore = boto3.client("identitystore", config=_IDENTITY_CENTER)
 cloudtrail = boto3.client("cloudtrail")
 # One GetRole per role adds up; the default four attempts turn throttling
 # into an unread account.
