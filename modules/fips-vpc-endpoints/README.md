@@ -115,6 +115,6 @@ module "fips_vpc_endpoints" {
 | Name | Description |
 | ---- | ----------- |
 | endpoint_security_group_id | n/a |
-| fips_endpoint_ids | Endpoint IDs for services with a dedicated FIPS-suffixed VPC endpoint service name |
-| standard_endpoint_ids | Endpoint IDs for services without a distinct FIPS-suffixed service name (see variables.tf note) |
+| fips_endpoint_ids | IDs of the -fips interface endpoints (fips_endpoint_services), keyed by service name |
+| standard_endpoint_ids | IDs of the ordinary (non -fips) interface endpoints (standard_endpoint_services), keyed by service name. A service can also have a -fips endpoint in fips_endpoint_ids. |
 <!-- END_TF_DOCS -->
