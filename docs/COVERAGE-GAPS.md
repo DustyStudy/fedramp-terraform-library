@@ -66,11 +66,13 @@ against your organization's current SSP and your 3PAO's expectations.
   add other data stores or internal services, you're responsible for their
   TLS configuration too.
 - `fips-vpc-endpoints` creates only a few FIPS-suffixed endpoints by
-  default: `kms-fips`, `ec2-fips` and `sts-fips` in commercial regions;
-  `kms-fips`, `secretsmanager-fips`, `ecr-fips.api` and `ecr-fips.dkr` in
-  GovCloud. AWS offers more, but which exist differs by partition and
-  region (`sqs-fips` and `dynamodb-fips` are not in `us-gov-west-1`); add
-  the ones your workload uses. The endpoints in
+  default: `kms-fips`, `ec2-fips` and `sts-fips` in the commercial
+  partition (run live only in `us-east-1`); `kms-fips`,
+  `secretsmanager-fips`, `ecr-fips.api` and `ecr-fips.dkr` in GovCloud. AWS
+  offers more, but which exist differs by partition and region (`sqs-fips`
+  and `dynamodb-fips` are not in `us-gov-west-1`); add the ones your
+  workload uses. A name the region does not offer, defaults included, fails
+  at plan: set `fips_endpoint_services` yourself there. The endpoints in
   `standard_endpoint_services` (`ssm`, `logs`, ...) are ordinary ones that
   answer the standard hostnames, not `-fips` endpoints.
 - No web application firewall coverage beyond what `waf-hardened` attaches

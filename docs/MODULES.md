@@ -22,7 +22,7 @@ information by control ID, see
 | [`ecr-hardened`](../modules/ecr-hardened/README.md) | KMS-encrypted ECR repository, tag immutability, scan-on-push |
 | [`ecs-fargate-hardened`](../modules/ecs-fargate-hardened/README.md) | ECS cluster with Container Insights and KMS-encrypted logging (incl. ECS Exec) |
 | [`eks-hardened`](../modules/eks-hardened/README.md) | EKS cluster with KMS secrets envelope encryption, full control-plane logging, private-only endpoint |
-| [`fips-vpc-endpoints`](../modules/fips-vpc-endpoints/README.md) | VPC interface endpoints: see the module's `variables.tf` for which services genuinely have FIPS-suffixed endpoints and which don't |
+| [`fips-vpc-endpoints`](../modules/fips-vpc-endpoints/README.md) | VPC interface endpoints, `-fips` and standard, with defaults chosen by partition, plus an S3 gateway endpoint |
 | [`network-perimeter-vpc`](../modules/network-perimeter-vpc/README.md) | 3-tier VPC with KMS-encrypted Flow Logs and a locked-down default security group |
 | [`org-governance`](../modules/org-governance/README.md) | Workload-perimeter SCP, AI-services opt-out policy, centralized backup policy |
 | [`org-scp-boundary`](../modules/org-scp-boundary/README.md) | Region-lock SCP, security-service protection, insecure-transport deny, MFA-removal deny, optional IMDSv2 enforcement |
