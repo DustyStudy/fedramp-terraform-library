@@ -108,13 +108,13 @@ module "fips_vpc_endpoints" {
 | create_ecr_fips_private_zone | Create a private hosted zone that sends ecr-fips.<region>.amazonaws.com to the ecr-fips.api endpoint. Applies only when the ecr-fips.api and ecr-fips.dkr endpoints are both created. Set to false if the VPC already has a zone for this name. | `bool` | `true` | no |
 | environment | Deployment environment name | `string` | `"fedramp"` | no |
 | fips_endpoint_services | FIPS-suffixed VPC endpoint services to create (e.g. 'kms-fips' resolves to com.amazonaws.<region>.kms-fips). null picks a default by partition: commercial gets kms-fips, ec2-fips and sts-fips; GovCloud (aws-us-gov) gets kms-fips, secretsmanager-fips, ecr-fips.api and ecr-fips.dkr, because us-gov-west-1 has no ec2-fips or sts-fips service. Which -fips services exist differs by partition and region (for example sqs-fips, rds-fips and dynamodb-fips exist in some commercial regions but not in us-gov-west-1). A name that does not exist in the region fails at plan. https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html | `list(string)` | `null` | no |
-| standard_endpoint_services | Ordinary (non -fips) interface endpoints. null picks a default by partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api, ecr.dkr, logs and monitoring everywhere, plus ec2, kms and sts in GovCloud (aws-us-gov). These endpoints answer the standard service hostnames. Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips, ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the *.dkr.ecr-fips registry host); the standard endpoint stays for clients that do not. Deploying these endpoints does not by itself give FIPS-validated cryptography. | `list(string)` | `null` | no |
+| standard_endpoint_services | Ordinary (non -fips) interface endpoints. null picks a default by partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api, ecr.dkr, logs and monitoring everywhere, plus ec2, kms and sts in GovCloud (aws-us-gov). These endpoints answer the standard service hostnames. Where a -fips service also exists (in us-gov-west-1: kms-fips, secretsmanager-fips, ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the *.dkr.ecr-fips registry host); the standard endpoint stays for clients that do not. Deploying these endpoints does not by itself give FIPS-validated cryptography. | `list(string)` | `null` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
 | endpoint_security_group_id | n/a |
-| fips_endpoint_ids | Endpoint IDs for services with a dedicated FIPS-suffixed VPC endpoint service name |
-| standard_endpoint_ids | Endpoint IDs for services without a distinct FIPS-suffixed service name (see variables.tf note) |
+| fips_endpoint_ids | IDs of the -fips interface endpoints (fips_endpoint_services), keyed by service name |
+| standard_endpoint_ids | IDs of the ordinary (non -fips) interface endpoints (standard_endpoint_services), keyed by service name. A service can also have a -fips endpoint in fips_endpoint_ids. |
 <!-- END_TF_DOCS -->

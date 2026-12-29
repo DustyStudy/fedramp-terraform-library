@@ -37,7 +37,7 @@ data "aws_vpc_endpoint_service" "interface" {
   service_type = "Interface"
 }
 
-# Security Group for FIPS Interface Endpoints (TLS only, no outbound egress required)
+# Security group for all interface endpoints, -fips and standard (TLS only, no outbound egress required)
 resource "aws_security_group" "endpoints" {
   #checkov:skip=CKV_AWS_23:Interface endpoints receive TLS traffic and do not initiate egress
   name        = "${var.environment}-fips-vpce-sg"
@@ -59,7 +59,7 @@ resource "aws_security_group" "endpoints" {
   }
 }
 
-# Interface Endpoints with a dedicated FIPS-suffixed service name
+# -fips interface endpoints. Only clients that request the FIPS hostname use them.
 resource "aws_vpc_endpoint" "fips_services" {
   for_each = toset(local.fips_endpoint_services)
 
@@ -115,9 +115,9 @@ resource "aws_route53_record" "ecr_fips" {
   }
 }
 
-# Interface Endpoints for services without a distinct FIPS-suffixed
-# service name (see variables.tf for why these are separate — these are
-# ordinary interface endpoints, not FIPS-specific ones)
+# Ordinary interface endpoints, which answer the standard service hostnames.
+# A service can also have a -fips endpoint above (in GovCloud: kms,
+# secretsmanager and ecr); see standard_endpoint_services in variables.tf.
 resource "aws_vpc_endpoint" "standard_services" {
   for_each = toset(local.standard_endpoint_services)
 

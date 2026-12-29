@@ -51,9 +51,9 @@ variable "standard_endpoint_services" {
     partition: secretsmanager, ssm, ssmmessages, ec2messages, ecr.api,
     ecr.dkr, logs and monitoring everywhere, plus ec2, kms and sts in
     GovCloud (aws-us-gov). These endpoints answer the standard service hostnames.
-    Where a -fips service also exists (in us-gov-west-1: secretsmanager-fips,
-    ecr-fips.api, ecr-fips.dkr), clients only use it if they request the FIPS
-    hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the
+    Where a -fips service also exists (in us-gov-west-1: kms-fips,
+    secretsmanager-fips, ecr-fips.api, ecr-fips.dkr), clients only use it if
+    they request the FIPS hostname (use_fips_endpoint / AWS_USE_FIPS_ENDPOINT=true, or the
     *.dkr.ecr-fips registry host); the standard endpoint stays for clients
     that do not. Deploying these endpoints does not by itself give
     FIPS-validated cryptography.
