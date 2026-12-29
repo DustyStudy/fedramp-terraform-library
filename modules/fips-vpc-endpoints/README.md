@@ -1,8 +1,8 @@
 # fips-vpc-endpoints
 
-VPC interface endpoints, split into two groups depending on whether AWS
-actually publishes a distinct FIPS-suffixed service name for that
-service, plus a Gateway endpoint for S3.
+VPC interface endpoints in two lists, `-fips` endpoint services and
+ordinary ones that answer the standard hostnames, plus a Gateway endpoint
+for S3.
 
 ## Usage
 

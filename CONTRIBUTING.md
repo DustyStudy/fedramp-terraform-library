@@ -114,7 +114,9 @@ mistake there reaches every account or the release pipeline.
 
 1. Merge a PR that moves the `[Unreleased]` entries in `CHANGELOG.md`
    under a new `## [X.Y.Z] - YYYY-MM-DD` heading and updates the
-   `?ref=` examples in the root `README.md` and `docs/USING-THE-LIBRARY.md`.
+   version pins (`?ref=` and the tag in example commands) in the root
+   `README.md`, `SECURITY.md`, `docs/USING-THE-LIBRARY.md` and
+   `modules/stale-account-detector/README.md`.
 2. Tag that commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 3. `.github/workflows/release.yml` builds the source tarball,
