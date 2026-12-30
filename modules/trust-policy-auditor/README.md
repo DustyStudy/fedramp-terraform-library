@@ -164,11 +164,11 @@ file order wins, and anything unmatched goes to `--default-repo`:
 - Existing issues are found by listing every issue in the owner
   repository and keeping those that carry the `trust-policy-finding`
   label, then fetching by number the issues created after the newest one
-  listed. Live, the listing (with or without its `labels` filter) left
-  out a new issue for up to 9 seconds, so a replay straight after a run
-  filed a duplicate; fetching by number returned it at once. Search is
-  not used for the same reason. The cost of a run therefore grows with
-  the number of issues in the owner repository.
+  listed. GitHub's listing (with or without its `labels` filter) can leave
+  out a new issue for several seconds, up to 9 when measured, while fetching
+  by number returns it at once. Search is not used for the same reason. The
+  cost of a run therefore grows with the number of issues in the owner
+  repository.
 - The label is created on first use. Only an issue that carries it
   counts, because anyone who can open an issue can write a fingerprint
   into it, and only people with triage rights can set a label. A new

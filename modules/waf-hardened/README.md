@@ -70,7 +70,7 @@ module "waf_hardened" {
 }
 ```
 
-Why it was added: AWS Security Bulletin
+When to use it: AWS Security Bulletin
 [2026-212-AWS](https://aws.amazon.com/security/security-bulletins/2026-212-aws/)
 (2026-12-11) covers three Microsoft issues on IIS and ASP.NET hosts:
 CVE-2026-142748 (.NET Framework remote code execution), CVE-2026-145705

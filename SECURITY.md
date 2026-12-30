@@ -8,8 +8,7 @@ module doing something other than what it claims to: a resource that
 ships with a weaker default than its README states, an IAM or key policy
 that's more permissive than intended, a control that silently doesn't
 apply in some configuration, or two modules whose resources conflict when
-used together (see `examples/README.md` for two of these found and fixed
-already).
+used together (see `examples/README.md` for the two known pairs).
 
 ## Reporting a vulnerability
 

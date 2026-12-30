@@ -66,7 +66,7 @@ NAT, LB, VPC endpoints or DB.
   2026-12-06), so the auditor turns that check off and says so in its
   report. `../management` runs the module where it can list accounts, with a
   role that trusts an account outside the organization, and it is flagged.
-- GovCloud IAM rejected a made-up OIDC issuer (`.invalid`) with
-  `InvalidInput`, so the fixture uses the issuer of the member-network
+- GovCloud IAM rejects an OIDC issuer that does not resolve
+  (`InvalidInput`), so the fixture uses the issuer of the member-network
   stack's EKS cluster (apply that stack first). Only the account admin can
   mint tokens from that cluster.

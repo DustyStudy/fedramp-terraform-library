@@ -8,10 +8,9 @@ expectations.
 
 **20x KSI column note (updated for CR26):** the IDs below use FedRAMP's
 finalized mnemonic indicator codes (e.g. `KSI-MLA-OSM`) from the
-2026-06-24 Class B ruleset, not the numeric placeholders (`KSI-MLA-01`)
-used in earlier drafts of this file. `KSI-CNBC` no longer exists as a
-cluster — anything previously mapped to it has been remapped to `KSI-CNA`
-(network/traffic controls) or `KSI-SVC` (configuration/encryption). See
+2026-06-24 Class B ruleset. The pilot's `KSI-CNBC` cluster is not part of
+it: its scope is covered by `KSI-CNA` (network/traffic controls) and
+`KSI-SVC` (configuration/encryption). See
 `fedramp-20x/README.md` for the full cluster list and sourcing. These are
 still best-effort module-to-indicator mappings, not a citation of
 FedRAMP's own crosswalk — verify each one against the live indicator

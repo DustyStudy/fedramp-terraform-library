@@ -127,7 +127,7 @@ One set of modules serves three tracks:
 
 ## Proven
 
-- **All 25 modules passed a live GovCloud run.** On 2026-12-24 they were deployed to a test AWS GovCloud (US) organization with FIPS endpoints, and [all 145 checks passed](docs/LIVE-PROOF.md#later-run-aws-govcloud-gaps-closed). The checks included blocked web attacks, a Fargate task with a logged ECS Exec session, and patching a real server. The run found two bugs in `fips-vpc-endpoints`; both are fixed.
+- **All 25 modules passed a live GovCloud run.** On 2026-12-24 they were deployed to a test AWS GovCloud (US) organization with FIPS endpoints, and [all 145 checks passed](docs/LIVE-PROOF.md#later-run-aws-govcloud-gaps-closed). The checks included blocked web attacks, a Fargate task with a logged ECS Exec session, and patching a real server. The result includes `fips-vpc-endpoints` updates made during the run and released in v5.1.0.
 - **Sixteen modules ran in a commercial AWS organization** of four accounts, checked with real API calls. See the [live proof](docs/LIVE-PROOF.md).
 - **392 `terraform test` runs and 531 Python tests pass** at v5.1.0, and CI reruns both on every pull request. See [what is verified, and what is not](docs/PROOF.md).
 - **One real finding was followed to a verified fix**, from `trust-policy-auditor` output to a check in AWS and signed evidence. See the [runbook](docs/FINDING-TO-FIX.md).

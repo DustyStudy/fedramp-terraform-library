@@ -61,10 +61,9 @@ module "guardduty_org" {
 - `enable_findings_notifications = false` drops the EventBridge rule, SNS
   topic and its CMK; findings are still in GuardDuty and Security Hub.
 - Which members get the protections follows
-  `auto_enable_organization_members` (`NEW`, `ALL` or `NONE`). Earlier
-  releases always used `NEW`, so `ALL` gave existing members a detector
-  with no protections. Set `auto_enable_organization_features = "NEW"` to
-  keep that.
+  `auto_enable_organization_members` (`NEW`, `ALL` or `NONE`). To turn the
+  protections on for new members only, as releases with a fixed `NEW` did,
+  set `auto_enable_organization_features = "NEW"`.
 - The organization configuration only works in the delegated
   administrator account, after the management account has created
   `aws_guardduty_organization_admin_account`. Designating an account also
@@ -104,11 +103,6 @@ module "guardduty_org" {
 - Run it in the GuardDuty delegated administrator account, not the
   management account, after the management account has created
   `aws_guardduty_organization_admin_account`.
-- The live GovCloud proof (2026-12-06) hit the bootstrap order above:
-  the designation created a detector, so the proof needed a targeted
-  apply of `module.guardduty_org.aws_guardduty_detector.this` before the
-  designation. The `delegated_admin_account_id` ordering in Usage avoids
-  that.
 - Live results: see docs/LIVE-PROOF.md.
 
 <!-- BEGIN_TF_DOCS -->

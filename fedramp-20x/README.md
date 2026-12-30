@@ -24,11 +24,10 @@ changelog link above for anything past this file's last update.
 
 ## The 10 KSI clusters (as of the 2026-06-24 Class B launch)
 
-This repo previously tracked 6 categories from FedRAMP 20x's earlier pilot
-phase, including `KSI-CNBC` (Configuration and Network Boundary Controls).
-**`KSI-CNBC` no longer exists as a cluster.** Its former scope — network
-traffic controls moved into `KSI-CNA`, and configuration-drift/encryption
-concerns moved into `KSI-SVC`. This directory holds no Terraform of its own. It
+**The pilot's `KSI-CNBC` (Configuration and Network Boundary Controls) is not
+a cluster in the final set.** Network traffic controls are in `KSI-CNA`, and
+configuration-drift/encryption concerns are in `KSI-SVC`. This directory holds
+no Terraform of its own. It
 maps each cluster of the finalized 10-cluster set to the modules that
 already produce evidence for it:
 

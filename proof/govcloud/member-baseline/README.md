@@ -7,7 +7,7 @@ for a few hours, then `probe.py` asks AWS whether each control is in force.
 | Module | What is deployed | Notes |
 | --- | --- | --- |
 | account-baseline | Account S3 public access block, EBS encryption by default with a CMK, password policy, default SG closed, backup vault and role | Both key windows set to 7 days. No Vault Lock. The vault policy denies recovery-point changes to everyone but the account admin. |
-| iam-access-control | ACCOUNT external-access analyzer, require-mfa group, developer boundary, root-usage rule, topic and CMK | `enable_unused_access_analyzer = false` (it is paid). The first apply created it; the next plan shows the moved block (`unused_access` to `unused_access[0]`) and its destroy, and the probe checks it is gone. |
+| iam-access-control | ACCOUNT external-access analyzer, require-mfa group, developer boundary, root-usage rule, topic and CMK | `enable_unused_access_analyzer = false` (it is paid), and the probe checks that none exists. |
 | incident-notifications | GuardDuty and Security Hub rules, incident topic and CMK | GuardDuty and Security Hub are off in dev. |
 | ecr-hardened | One repository (`ftlgov-ecr`) and CMK | `../member-dataplane` pushes the image. |
 | ecs-fargate-hardened | Cluster `ftlgov-cluster`, ECS Exec log group and CMK | `../member-dataplane` runs the task. Log retention 1 day. |
@@ -77,10 +77,6 @@ terraform destroy
   the password policy, and turns off EBS encryption by default. If the
   govcloud-org repo should own these in dev, remove them from state
   (`terraform state rm`) before destroy instead.
-- **Unused-access analyzer charge** (first apply only, before the opt-out)
-  is per analyzed role and user per month and is not refunded when the
-  analyzer is deleted.
-
 ## Cost
 
 About $0.03 per hour while applied, plus one-time charges:
@@ -93,10 +89,8 @@ About $0.03 per hour while applied, plus one-time charges:
   resources at about $0.003 each (a few hundred resources, under $1), plus
   3 rules evaluated a few times (pennies). DAILY recording keeps later
   items low.
-- Unused-access analyzer (first apply only; now opted out): about $0.20 per
-  role or user per month, charged when analysis starts. Dev had 11 roles and 0 users on 2026-12-06; with the
-  roles this stack adds, about $3.
+- Unused-access analyzer: off in this stack. If you turn it on, about $0.20
+  per role or user per month, charged when analysis starts and not refunded
+  when the analyzer is deleted.
 - SNS, SQS, EventBridge, ECR, ECS (empty cluster), SSM, IAM, S3, the empty
   backup vault and the 1-day log groups: about $0.
-
-A 4-hour run is roughly $4 to $5, most of it the analyzer.

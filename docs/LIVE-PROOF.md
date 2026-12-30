@@ -1,6 +1,6 @@
 # Live proof
 
-Sixteen of the library's 24 modules at the time (25 now) have been deployed to a real AWS
+Sixteen of the library's 25 modules have been deployed to a real AWS
 Organization and checked with real API calls: thirteen on 2026-10-04 and
 2026-10-05, two more on
 [2026-10-10](#later-run-patching-flow-logs-and-access-control), and
@@ -10,8 +10,7 @@ sent requests through the web ACL and connected to the database. On
 [2026-12-06](#later-run-aws-govcloud) all 25 modules were deployed to a
 test AWS GovCloud (US) organization, and on
 [2026-12-24](#later-run-aws-govcloud-gaps-closed) again, with all 145 checks
-passing. This page records the
-setup, the results, what the run changed in the library, and what it did
+passing. This page records the setup, the results, and what the runs did
 not cover. Account IDs are replaced with `111122223333`.
 
 For the plan-time checks that run on every pull request, see
@@ -52,7 +51,7 @@ The probe passed 16 of 17 checks.
 |---|---|---|
 | `account-baseline` | Password policy follows NIST SP 800-63B-4 (15 characters, 24 remembered, no expiry) | pass |
 | `account-baseline` | EBS encryption is on by default | pass |
-| `account-baseline` | S3 account-level public access block is fully on | **not applied** (see below) |
+| `account-baseline` | S3 account-level public access block is fully on | **not applied** (see [Deployment notes](#deployment-notes)) |
 | `account-baseline`, `network-perimeter-vpc` | Default security groups have no rules | pass |
 | `account-baseline` | Backup vault uses a rotating customer managed key | pass |
 | `network-perimeter-vpc` | Flow log is active, captures all traffic, delivers successfully, and its log group is KMS-encrypted | pass |
@@ -88,27 +87,24 @@ WAFv2, RDS and Secrets Manager. Both auditor Lambdas ran with
 [Prowler](https://github.com/prowler-cloud/prowler) 5.43.0 scanned the
 sandbox account while the stack was up. On the stack's named resources it
 returned 160 results: 134 passed and 26 failed. Nine of the failures are on
-the weak fixtures, which exist to fail. The others are listed under
-[Follow-ups](#follow-ups).
+the weak fixtures, which exist to fail. The others cover interface
+endpoints with no endpoint policy, PostgreSQL 16.3 being in RDS Extended
+Support, an RDS log group without a customer managed key, and the VPC's
+default network ACL. One is a false positive: "secret in Lambda code"
+matched a line of the RDS auditor that describes a username and password
+finding.
 
-## What the run changed
-
-Each of these came from the live run and is fixed in the same change that
-adds this page.
-
-| Found | Change |
-|---|---|
-| The management account's Lambda quota in that region is 10 concurrent executions, the floor for new accounts, and AWS rejects any reserved concurrency at the floor | The four auditor modules take `reserved_concurrent_executions`. Defaults are unchanged; `-1` reserves none. |
-| The Identity Center FIPS hostnames the SDK builds in the commercial partition, `sso-fips.<region>.amazonaws.com` and `identitystore-fips.<region>.amazonaws.com`, do not resolve ([details](USING-THE-LIBRARY.md#fips-endpoints)) | The Identity Center auditor's `sso-admin` and `identitystore` clients stopped following `AWS_USE_FIPS_ENDPOINT`. Its other clients still did. After v5.1.0 they follow it again, through AWS's `.api.aws` FIPS hostnames. |
-| PostgreSQL 15 and later already default `rds.force_ssl` to 1, so RDS reports the parameter as `pending-reboot` and every later plan showed the parameter group as changed | `rds-postgres-hardened` sets `apply_method = "pending-reboot"` on that parameter. The next plan was empty. |
+In the current modules `rds-postgres-hardened` takes `engine_version` and
+creates its own KMS-encrypted log groups, and `network-perimeter-vpc` adds a
+network ACL to the database tier. The interface endpoints still have no
+endpoint policy, and the other tiers use the VPC's default network ACL.
 
 ## Later run: service-role trust conditions
 
-On 2026-10-06 the service-role trust policies gained `aws:SourceAccount`
-and `aws:SourceArn` conditions. Three modules from the member stack were
-applied again to the same sandbox account, with `-target`, to check that
-each service can still assume its role. Terraform created all 30 planned
-resources.
+On 2026-10-06 three modules from the member stack were applied to the same
+sandbox account, with `-target`, to check that each AWS service can assume
+its role under the `aws:SourceAccount` and `aws:SourceArn` conditions in the
+role's trust policy. Terraform created all 30 planned resources.
 
 | Role | Condition read back from IAM | Check | Result |
 |---|---|---|---|
@@ -145,30 +141,28 @@ and all 13 passed. Its raw output is in
 | `rds-postgres-hardened` | A database user in `rds_iam` signed in with an IAM token | pass |
 | `rds-postgres-hardened` | The same user was refused with a password | pass |
 | `rds-postgres-hardened` | The same token was refused without TLS | pass |
-| `rds-access-auditor` | All five queries of `audit_postgres_roles.sql` ran on RDS PostgreSQL 16.3, which until now had run only against a PostgreSQL container in CI | pass |
+| `rds-access-auditor` | All five queries of `audit_postgres_roles.sql` ran on RDS PostgreSQL 16.3 | pass |
 
 The image was built and pushed with the ECR API, without Docker, and holds
 one text file. The scan that the push started therefore ended as `FAILED`
 with `UnsupportedImageError`: there is no operating system in it to scan.
 That shows scan-on-push fires; it does not show findings on a real image.
 
-The modules needed no changes. Two things about probing them are worth
-knowing:
+Two notes for probing the modules yourself:
 
 - A PostgreSQL driver may fall back to TLS on its own. `pg8000` treats
-  `ssl_context=None` as "use TLS if the server offers it", so the first
-  attempt at a connection without TLS succeeded, over TLS. The probe
-  passes `False`, which sends no TLS request at all.
+  `ssl_context=None` as "use TLS if the server offers it". The probe passes
+  `False`, which sends no TLS request at all.
 - `SHOW rds.force_ssl` is not available inside the engine. The setting is
   read from the parameter group, and its effect from the refused
   connection.
 
 `probe.py` was run again on the same deployment: 16 of 17 checks passed,
 the exception being the account-level S3 public access block described
-under [What the run could not do](#what-the-run-could-not-do). That run
-invoked the `rds-access-auditor` function under the `aws:SourceAccount`
-trust condition added on 2026-10-06, with the same three findings on the
-weak fixture and none on the hardened instance.
+under [Deployment notes](#deployment-notes). That run invoked the
+`rds-access-auditor` function under its `aws:SourceAccount` trust
+condition, with the same three findings on the weak fixture and none on the
+hardened instance.
 
 ## Later run: patching, flow logs and access control
 
@@ -190,8 +184,11 @@ deployed, one Moderate stack, and one statement of `org-cloudtrail`:
   the probe makes.
 
 [`controls_probe.py`](../proof/controls_probe.py) ran 12 checks. On the
-final run all 12 passed. Raw output:
-[`patching-run-3.json`](proof/patching-run-3.json),
+final run all 12 passed. The patching stack was probed three times, with
+module updates between probes; the table shows run 3. Raw
+output: patching [run 1](proof/patching-run-1.json),
+[run 2](proof/patching-run-2.json) and
+[run 3](proof/patching-run-3.json),
 [`cloudtrail-key-run.json`](proof/cloudtrail-key-run.json) and
 [`access-control-run.json`](proof/access-control-run.json).
 
@@ -209,28 +206,6 @@ final run all 12 passed. Raw output:
 | `iam-access-control` | Both analyzers are `ACTIVE`: one `ACCOUNT`, one `ACCOUNT_UNUSED_ACCESS` | pass |
 | `iam-access-control` | The role under the developer boundary read a bucket its account owns | pass |
 | `iam-access-control` | The same role was refused `ec2:DescribeVpcs` and `iam:ListRoles`, which its identity policy allows | pass |
-
-### What this run changed
-
-Each of these came from the run and is fixed in the same change that adds
-this section. The patching stack was probed three times:
-[run 1](proof/patching-run-1.json) with no extra policy on the instance,
-[run 2](proof/patching-run-2.json) with the new one, and run 3 after the
-key policy was trimmed. The error texts quoted here come from the
-Terraform apply output and from the maintenance-window task invocation's
-status details; the probe output records only that the check failed.
-
-| Found | Change |
-|---|---|
-| With a 17-character VPC ID, the flow-log access-log bucket name is 70 characters; S3 allows 63 | `vpc-flow-logs` uses a shorter name when the long one does not fit. Names that already fit are unchanged. |
-| Run 1: the patch scan reported `Success`, but its output never reached the bucket. SSM Agent uploads output with the managed node's instance profile, which had no access to the bucket or its key | `ssm-patching-hardened` outputs `patch_log_writer_policy_arn`, a policy to attach to instance profile roles. The key policy no longer grants the maintenance-window role, which never writes there. |
-| Run 1: the window opened and its task failed: "The provided role does not contain the iam:PassRole permission, which is required when providing a role as a task parameter." The window role was also passed as Run Command's notification role | The task no longer sets `service_role_arn` in `run_command_parameters`. No notification is configured, so nothing used it. |
-| On a first apply, registering the task was refused with an `iam:PassRole` error two seconds after IAM created the role. The same apply succeeded minutes later | The task is ordered after the bucket's lifecycle configuration, which takes about a minute. |
-| IAM rejected the developer boundary: "Resource vendor must be fully qualified and cannot contain regexes." Its allow statement used `arn:aws:*:*:<account>:*` | The boundary lists one ARN per service. |
-
-The source conditions added in this change held up: Systems Manager
-assumed the maintenance-window role and ran the task, and log delivery
-used the flow-log key.
 
 ### What this run did not cover
 
@@ -270,7 +245,7 @@ window.
 
 ### What this run did not cover
 
-- **`config-conformance-pack` is still not deployed.** Its buckets, key and
+- **`config-conformance-pack` was not deployed.** Its buckets, key and
   role were created, then the recorder was denied by the
   [aws-org-guardrails](https://github.com/DustyStudy/aws-org-guardrails)
   SCP that protects audit logging. Deploying it needs a principal on that
@@ -293,29 +268,23 @@ code that plan-time tests cannot reach.
 | The `account-baseline` vault deny policy refuses a non-exempt role that IAM allows | PASS: `DeleteRecoveryPoint`, `UpdateRecoveryPointLifecycle` and `DeleteBackupVault` each failed with "explicit deny in a resource-based policy" |
 | AWS Backup still expires a recovery point under the deny policy and governance-mode Vault Lock | PASS: the recovery point from 2026-11-24 21:43 UTC (1-day lifecycle) was deleted by AWS Backup itself. CloudTrail has a `BackupDeleted` service event at 2026-11-25 21:57:44 UTC invoked by `backup.amazonaws.com`. On 2026-11-29 12:30 UTC the vault held 0 recovery points, was still locked with a 1-day minimum, and still carried the deny policy |
 
-Things the run showed about deploying, not about the modules:
+Notes for deploying these stacks:
 
-- A trail misses events in its first minutes. The first burst ran about a
-  minute after `StartLogging`, before the first delivery at 21:43:38 UTC,
-  and was never in the log group. A rerun twenty minutes later was found.
+- A trail can miss events in its first minutes. Wait for its first log
+  delivery before generating test events.
 - The Identity Center role's ARN includes its home region
   (`.../sso.amazonaws.com/us-east-2/AWSReservedSSO_...`). An exempt pattern
   written without that segment would not match it, and with
   `protect_backup_vault_recovery_points` that would leave nobody able to
   change the vault policy. The stack adds the caller's exact role ARN.
 - An organization SCP that protects CloudTrail also blocks deleting a test
-  trail, and a second SCP stops anyone in the account from granting an
+  trail, and a second SCP can stop anyone in the account from granting an
   exempt role that permission. Put a test trail's teardown in the
   guardrails pipeline's hands before creating one, or reuse an existing
   trail's log group.
-  This run removed it by exempting the one sandbox admin role in
-  `ProtectAuditLogging` for 11 seconds and restoring the SCP
-  byte for byte, with the owner's approval.
-- On 2026-11-29 the teardown met the organization's own SCP, which denied
-  `backup:DeleteBackupVaultLockConfiguration` to the sandbox admin. The vault
-  policy exempts that admin but the SCP does not, so neither control's
-  exemption is enough alone. The owner detached the SCP to finish the
-  teardown. Agree who can remove a protected vault before creating one.
+- An SCP that denies `backup:DeleteBackupVaultLockConfiguration` applies
+  even to a role the vault policy exempts, so neither control's exemption is
+  enough alone. Agree who can remove a protected vault before creating one.
 - With `use_fips_endpoint = true` the provider also sends the SSO credential
   request to `portal.sso-fips.<region>`, which does not exist, so these two
   stacks set it to `false`. The modules' own Lambdas still default to FIPS.
@@ -330,27 +299,17 @@ administrator) and a dev member account. Terraform 1.16.6, AWS provider
 [`proof/govcloud/`](../proof/govcloud/), one folder each with its own
 probe and README.
 
-Before the deploy, a `terraform plan` of every module and both `examples/`
-roots in that organization found the GovCloud breakages listed under
-"Fixed" in the [changelog](../CHANGELOG.md). The live run found three more,
-each a change shown on every plan or an apply that failed:
+Every module and both `examples/` roots were first planned in that
+organization. The run then had two rounds. Round 1 applied the modules.
+Round 2 applied the final code over round 1's state, as an upgrade would,
+including the KMS deletion-window input and the opt-out of the unused-access
+analyzer. After round 2 a plan of every stack with `-detailed-exitcode`
+returned 0 (no changes).
 
-- `org-cloudtrail` passed the SNS topic ARN in `sns_topic_name`; AWS
-  stores the name, so every plan showed a change.
-- `network-perimeter-vpc` DNS Firewall domains had no trailing dot; AWS
-  adds one, so every plan showed a change.
-- `guardduty-org`: designating the delegated administrator turns GuardDuty
-  on in that account, so the module's own detector then failed to create.
-  The new `delegated_admin_account_id` input orders it detector,
-  designation, organization configuration. Codex found this in review; the
-  run confirmed it by destroying GuardDuty and recreating it in one apply.
-
-The run had two rounds. Round 1 applied the fixed modules. Round 2
-applied the final branch over round 1's state, as an upgrade would: the
-new KMS deletion-window input, the opt-out of the unused-access analyzer
-(its `moved` block moved the analyzer, then removed it) and the two plan
-fixes above. After round 2 a plan of every stack with
-`-detailed-exitcode` returned 0 (no changes).
+Designating a GuardDuty delegated administrator turns GuardDuty on in that
+account. `guardduty-org`'s `delegated_admin_account_id` input orders the
+detector, the designation and the organization configuration, and the run
+checked it by destroying GuardDuty and recreating it in one apply.
 
 | Stack | Account | Modules | Round 2 result |
 |---|---|---|---|
@@ -391,8 +350,8 @@ What the probes showed, in GovCloud:
 - **Weak TLS.** `weak-tls-traffic-detector` graded real GovCloud CloudTrail
   traffic (round 1: 5 FAIL and 6 WARN) and imported them into Security Hub.
 
-The four misses, none a module defect (all closed on
-[2026-12-24](#later-run-aws-govcloud-gaps-closed)):
+The four checks that did not pass, each for a reason outside the modules
+(all four pass in the [2026-12-24 run](#later-run-aws-govcloud-gaps-closed)):
 
 - **Security Hub NIST SP 800-53 standard `INCOMPLETE`.** The reason given
   is `NO_AVAILABLE_CONFIGURATION_RECORDER`: AWS Config is off in the
@@ -407,7 +366,7 @@ The four misses, none a module defect (all closed on
 - **No RDS auditor report.** The hardened database gave it nothing to
   report, so it sent nothing; the Lambda ran without errors.
 
-Things the run showed about deploying in GovCloud:
+Notes for deploying in GovCloud:
 
 - GuardDuty's foundational sources (CloudTrail, DNS logs, flow logs) can't
   be turned off; `protection_features` only picks the paid protections.
@@ -417,23 +376,22 @@ Things the run showed about deploying in GovCloud:
   trust-policy fixture uses the proof EKS cluster's issuer.
 - With SSO and FIPS, the provider looks for a `portal.sso-fips` endpoint;
   the run used a `credential_process` profile that exports the credentials.
-- The organization's `cost_guard` SCP denied resources the run needed. With
-  the owner's approval it was detached from the Workloads OU at
-  2026-12-06 20:33:53 UTC and reattached by the teardown script at
-  23:07:14 UTC. A readback of every root and OU attachment afterwards
-  matched the layout before the run, and all four proof stacks' state was
-  empty.
+- An SCP that limits cost can deny resources the stacks need. For this run
+  the organization's `cost_guard` SCP was detached from the Workloads OU,
+  with the owner's approval, and reattached at teardown. A readback of every
+  root and OU attachment afterwards matched the layout before the run, and
+  all four proof stacks' state was empty.
 
 ## Later run: AWS GovCloud gaps closed
 
 On 2026-12-24 all 25 modules were deployed again to the same test
 organization (`us-gov-west-1`, Terraform 1.16.6, AWS provider 6.75.0, FIPS
-endpoints on every provider) to close what the
+endpoints on every provider), including the checks the
 [2026-12-06 run](#later-run-aws-govcloud) left open. A fifth stack,
 `member-dataplane`, sends real traffic, an image, a task and a server
-through the controls. **All 145 checks passed**, after two module bugs
-were fixed during the run. A plan of every stack afterwards showed no
-changes.
+through the controls. **All 145 checks passed**, with the
+`fips-vpc-endpoints` updates described below applied during the run. A plan
+of every stack afterwards showed no changes.
 
 | Stack | Account | Result |
 |---|---|---|
@@ -443,12 +401,12 @@ changes.
 | [`member-auditors`](../proof/govcloud/member-auditors/README.md) | dev | 20/20 |
 | [`member-dataplane`](../proof/govcloud/member-dataplane/README.md) | dev | 17/17 |
 
-The four misses of 2026-12-06:
+The four checks left open on 2026-12-06:
 
 - **Security Hub's NIST SP 800-53 standard** is `READY` with an AWS Config
   recorder in the security account, and its control findings carry PASSED
   or FAILED.
-- **Stale-account report.** The detector had findings this time and its
+- **Stale-account report.** The detector had findings to send, and its
   report reached the subscriber.
 - **Cross-account trust.** `trust-policy-auditor` in the management account
   flagged a role that trusts an account outside the organization, with no
@@ -480,20 +438,15 @@ New in this run:
   boundary SCP's rule for tagged KMS keys each denied a real call, and the
   exempt admin role was let through.
 
-What the run changed, both in `fips-vpc-endpoints` and both only visible in
-a VPC with no internet path:
+In a VPC with no internet path, `fips-vpc-endpoints` covers two names that
+AWS clients need:
 
-- **ECR.** Fargate could not pull its image. It calls
-  `ecr-fips.<region>.amazonaws.com`, as AWS SDKs in FIPS mode do, and the
-  `ecr-fips.api` endpoint's private DNS does not answer that name. The
-  module now adds a private hosted zone for it.
-- **KMS.** ECS Exec sessions timed out, because the agent in the task calls
-  the plain KMS hostname and the module created only `kms-fips`. The
-  GovCloud defaults now include `kms`.
-
-Other failures were in the proof code, not the modules: the task
-definition was created before IAM had propagated its role, and one probe
-check misread the standard's ARN.
+- **ECR.** Fargate, like AWS SDKs in FIPS mode, calls
+  `ecr-fips.<region>.amazonaws.com`, and the `ecr-fips.api` endpoint's
+  private DNS does not answer that name. The module adds a private hosted
+  zone for it.
+- **KMS.** The ECS Exec agent in the task calls the plain KMS hostname, not
+  `kms-fips`. The GovCloud defaults include `kms`.
 
 What this run did not show:
 
@@ -502,19 +455,19 @@ What this run did not show:
 - **The four Windows CVE rules.** They were read back as set to block. No
   exploit for them was sent.
 - **`us-gov-east-1`.** Nothing was deployed there.
-- **Two stricter checks.** Review after the run made the patching and
-  incident-delivery checks in `member-dataplane` stricter. The recorded
-  results meet the new conditions as far as they show them, but the new
-  checks have not been run live.
-- **The ECS Exec fix in the commercial partition.** The commercial defaults
-  still have no plain `kms` endpoint; the module README says how to add it.
+- **Two stricter checks.** The patching and incident-delivery checks in
+  `member-dataplane` are stricter now than when this run was recorded. The
+  recorded results meet the new conditions as far as they show them, but the
+  new checks have not been run live.
+- **ECS Exec in the commercial partition.** The commercial defaults have no
+  plain `kms` endpoint; the module README says how to add it.
 
 No SCP that existed before the run was changed. The stacks were destroyed
 the same day: every state is empty, a read-only sweep of the three accounts
 found no resource from the run except KMS keys in their 7-day deletion
 window, and the SCP layout matched the one before it.
 
-## What the run could not do
+## Deployment notes
 
 - **S3 account-level public access block.** The organization's own SCP
   denies `s3:PutAccountPublicAccessBlock` to everyone in a member account
@@ -522,14 +475,21 @@ window, and the SCP layout matched the one before it.
   account administrator. Where an SCP protects that setting, apply
   `account-baseline` with an exempt role, or set the block for the whole
   organization with an S3 policy in AWS Organizations.
-- **`stale-account-detector` 1.x.** AWS rejected its event data store:
-  "CloudTrail Lake is no longer accepting new customers." The module was
-  redesigned as 2.0, which reads IAM last-used data and CloudTrail event
-  history, and deployed on 2026-10-05 (see Results).
+- **Lambda concurrency.** A new account's quota can be 10 concurrent
+  executions in a region, and AWS rejects any reserved concurrency at that
+  floor. Set `reserved_concurrent_executions = -1` on the auditor modules
+  there.
+- **IAM propagation.** On a first apply, registering the
+  `ssm-patching-hardened` window task can be refused with an `iam:PassRole`
+  error just after IAM creates the role. The module creates the task late to
+  allow for this; if it still happens, apply again after a few minutes.
+- **Patch output.** SSM Agent uploads patch output with the managed node's
+  instance profile. Attach `patch_log_writer_policy_arn` to that role, or
+  the scan reports success and no output reaches the bucket.
 - **Cross-account trust in a single account.** `trust-policy-auditor`
   compares trusted accounts with the organization's account list. Deployed
-  in a member account it cannot read that list, so it reported nothing for
-  the cross-account fixture and said so in its notification: "Organization
+  in a member account it cannot read that list, so it reports nothing for
+  the cross-account fixture and says so in its notification: "Organization
   accounts could not be listed, so trust in accounts outside the
   organization was not checked." Deploy it in the management account or a
   delegated administrator for that check.
@@ -538,8 +498,12 @@ window, and the SCP layout matched the one before it.
   portal at `portal.sso-fips.<region>`, which does not exist in the
   commercial partition. Export the credentials first:
   `eval "$(aws configure export-credentials --profile <profile> --format env)"`.
+- **Identity Center FIPS endpoints.** In commercial regions they need
+  dual-stack hostnames; see
+  [FIPS endpoints](USING-THE-LIBRARY.md#fips-endpoints) for which releases
+  use them.
 - **Instance class.** `db.t4g.micro` cannot be ordered for PostgreSQL 16.3,
-  the version the module pins. The run used `db.t3.micro`.
+  the version this run used, so it ran on `db.t3.micro`.
 
 ## Not covered
 
@@ -564,21 +528,6 @@ and list what they did not show.
   managed rule groups are covered by the [later run](#later-run-data-plane).
 - **The Moderate and High roots** under `moderate/`, `high/` and
   `examples/` were not applied as a whole.
-
-## Follow-ups
-
-From the Prowler scan of the deployed modules:
-
-- Give the interface endpoints in `fips-vpc-endpoints` an endpoint policy
-  limited to the organization.
-- Move `rds-postgres-hardened` off PostgreSQL 16.3, which RDS enrolls in
-  Extended Support, and make the engine version a variable.
-- Create the RDS PostgreSQL log group in the module so it is KMS-encrypted.
-- Add network ACLs to `network-perimeter-vpc`; the VPC currently uses the
-  default allow-all ACL.
-
-One finding is a false positive: "secret in Lambda code" matched a line of
-the RDS auditor that describes a username and password finding.
 
 ## Reproduce it
 

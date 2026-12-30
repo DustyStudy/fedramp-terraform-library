@@ -6,7 +6,7 @@ Availability Zone, with:
 - Flow Logs for all traffic delivered to a KMS-encrypted CloudWatch Logs
   group, and the VPC's default security group stripped to zero rules.
 - A route table per tier (one per subnet for the application tier), each
-  explicitly associated, so the tiers no longer share the VPC's main route
+  explicitly associated, so the tiers do not share the VPC's main route
   table.
 - A network ACL on the database tier that admits only the application-tier
   CIDRs on `database_port`.
@@ -38,7 +38,7 @@ module "fips_vpc_endpoints" {
   source     = "../../modules/fips-vpc-endpoints"
   vpc_id     = module.network_perimeter_vpc.vpc_id
   subnet_ids = module.network_perimeter_vpc.application_subnet_ids
-  # Not the VPC's main route table: no subnet uses it any more.
+  # Not the VPC's main route table: no subnet uses it.
   route_table_ids = module.network_perimeter_vpc.application_route_table_ids
   # ...
 }
