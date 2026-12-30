@@ -57,3 +57,7 @@ updates:
     directory: "/tests/sql"
     schedule:
       interval: "weekly"
+    # The CI job tests PostgreSQL 16; a new major is a manual change.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
