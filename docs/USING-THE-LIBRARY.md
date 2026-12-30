@@ -61,9 +61,8 @@ scripts/check.sh      The fast checks CI and the Claude Code Stop hook run
    implementation evidence for your SSP.
 
 [`examples/`](../examples/README.md) composes a realistic set of the modules
-into a management-account and a member-account baseline, and covers two
-duplicate-resource conflicts that only showed up once modules were wired
-together.
+into a management-account and a member-account baseline, and lists two pairs
+of modules not to combine in one account.
 
 ## FIPS endpoints
 

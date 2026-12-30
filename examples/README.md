@@ -39,8 +39,7 @@ Security Hub org auto-enrollment to skip).
      `OrganizationAccountAccessRole`) there. `guardduty-org` and
      `security-hub-org` only work in the delegated administrator
      account; run from the management account, their organization
-     configuration calls fail. This was the smaller fix compared with a
-     third example root for the security account.
+     configuration calls fail.
    - `exempt_principal_arns`: roles the boundary SCP's security-service
      and account-baseline denies skip. It has no default because step 2
      fails without it: the SCP denies `s3:PutAccountPublicAccessBlock`,
@@ -75,14 +74,13 @@ region; this root covers the provider's region only.
 
 Planned with `terraform plan` against `aws-us-gov` in `us-gov-west-1`
 with FIPS endpoints on 2026-12-06 (from the management account, with the
-security account through the assumed role), first by the audit and
-again after the `org-governance` defaults changed. Live results: see
+security account through the assumed role). Live results: see
 docs/LIVE-PROOF.md.
 
 - Every ARN in the plan uses `arn:aws-us-gov:`.
 - GovCloud organizations have no AI-services opt-out or Backup policy
   type. With the defaults, `org-governance` creates neither policy in
-  `aws-us-gov` (the re-plan creates only the perimeter SCP and its
+  `aws-us-gov` (the plan creates only the perimeter SCP and its
   attachment from that module). Do not set `enable_ai_opt_out_policy` or
   `enable_backup_policy` to `true` there: apply fails.
 - `approved_regions` defaults to `us-gov-west-1` and `us-gov-east-1`.
@@ -97,20 +95,16 @@ docs/LIVE-PROOF.md.
   target. This root adds two SCPs to each ID in
   `target_ou_or_account_ids`, so pick OUs with room.
 
-## Two duplicate-resource conflicts found while building these examples
+## Two pairs of modules not to combine in one account
 
-Composing modules together surfaced two real bugs that aren't visible
-when you only ever look at one module at a time — both are call-outs in
-`member-account-baseline/main.tf`, and both should be fixed at the
-module level too:
+Each pair manages the same resource, so use only one of the two.
+`member-account-baseline/main.tf` notes both:
 
 1. **`account-baseline` and `iam-password-policy` both create
    `aws_iam_account_password_policy`.** AWS accounts have exactly one
    password policy, so using both modules in the same account means one
    `terraform apply` silently undoes the other's settings on every run.
-   `member-account-baseline` uses `account-baseline` only, and
-   `iam-password-policy`'s own README should note it's redundant with
-   `account-baseline`'s `manage_password_policy`-style variables.
+   `member-account-baseline` uses `account-baseline` only.
 2. **`account-baseline` (`manage_default_vpc = true`) and
    `moderate/network-boundary/default-security-group-lockdown` both
    manage `aws_default_security_group`** when pointed at the same

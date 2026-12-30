@@ -14,13 +14,11 @@ AC-2 (account management), AC-2(3) (disable inactive accounts) and IA-4
 The module is report-only. It never disables or deletes anything, and every
 permission it holds is read-only.
 
-## Why it is being redesigned
+## Why version 2
 
 Version 1 answers one question, "which AWS accounts had no CloudTrail
 activity in N days", with a CloudTrail Lake query. AWS no longer accepts
-new CloudTrail Lake customers, so version 1 cannot be deployed in an
-organization that has never used Lake (see
-[LIVE-PROOF.md](../LIVE-PROOF.md)). Version 2 uses data every organization
+new CloudTrail Lake customers. Version 2 uses data every organization
 already has, and widens the question from accounts to the identities
 inside them.
 

@@ -56,19 +56,6 @@ terraform plan -out=proof.tfplan
 terraform apply proof.tfplan
 ```
 
-History: the first live apply (2026-12-06) predates `delegated_admin_account_id`
-in guardduty-org. Designating first would turn GuardDuty on in security and
-the module's detector would fail as already existing, and nothing made the
-module's organization configuration wait for the designation, so it needed a
-targeted step before the rest:
-
-```sh
-terraform plan -target=aws_guardduty_organization_admin_account.security -out=gd.tfplan
-terraform apply gd.tfplan
-terraform plan -out=proof.tfplan
-terraform apply proof.tfplan
-```
-
 ### Live proof of the one-apply GuardDuty order
 
 Run on the applied stack, as the AccountAdmin roles (the org's
