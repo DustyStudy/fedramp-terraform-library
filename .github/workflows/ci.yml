@@ -246,7 +246,7 @@ jobs:
       # The image is pinned in a compose file, not a `services:` block,
       # because Dependabot can update a digest there and cannot here.
       - name: Start PostgreSQL
-        run: docker compose -f .github/sql-role-audit/compose.yaml up --detach --wait
+        run: docker compose -f tests/sql/compose.yaml up --detach --wait
 
       # Seeds one role per finding, runs the audit, and checks each
       # expected role is reported and the clean one isn't.
