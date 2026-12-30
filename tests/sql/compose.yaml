@@ -2,7 +2,7 @@
 # docker-compose ecosystem keeps the digest current.
 services:
   postgres:
-    image: postgres:16@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     environment:
       POSTGRES_PASSWORD: ci-only # throwaway service container
     ports:
